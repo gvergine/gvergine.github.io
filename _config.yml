@@ -1,3 +1,13 @@
-name: gvergine.github.io
-title: null
-mermaid: true
+title: Giovanni Vergine
+description: Open-source tools and notes for QNX 8.
+url: https://gvergine.github.io
+author: Giovanni Vergine
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+plugins:
+  - jekyll-seo-tag
+exclude:
+  - README.md
+  - .gitignore

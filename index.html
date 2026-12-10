@@ -1,0 +1,58 @@
+---
+layout: default
+title: Giovanni Vergine
+description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
+---
+<main class="home">
+  <h1>Giovanni Vergine</h1>
+
+  <p class="lede">I manage automotive software projects for a living. In the evenings I write tools for QNX, mostly the ones I wished I had at work.</p>
+
+  <p>Everything below is open source under Apache-2.0. The QNX side is source only: the SDP licence doesn't allow me to ship binaries built with it, so you build them with your own.</p>
+
+  <h2>Tools</h2>
+  <ul class="work">
+    <li>
+      <span class="when">Dec 2026</span>
+      <div>
+        <h3><a href="https://github.com/gvergine/periscope-qnx">periscope</a></h3>
+        <p>See which files your QNX processes open, live, and which of those opens fail. A preload library, a small daemon and a desktop app. Built for chasing secpol denials.</p>
+        <p class="links"><a href="https://github.com/gvergine/periscope-qnx">target</a><a href="https://github.com/gvergine/periscope-gui">desktop app</a><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">article</a></p>
+      </div>
+    </li>
+    <li>
+      <span class="when">Oct 2026</span>
+      <div>
+        <h3><a href="https://github.com/gvergine/qnx-fs-9p">fs-9p</a></h3>
+        <p>Mounts a host folder inside a QNX 8 guest on QEMU over virtio-9p. Rebuild on the host, run in the guest, no image to rebuild. aarch64 guests only.</p>
+        <p class="links"><a href="https://github.com/gvergine/qnx-fs-9p">repo</a><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">article</a></p>
+      </div>
+    </li>
+    <li>
+      <span class="when">Mar 2026</span>
+      <div>
+        <h3><a href="https://github.com/gvergine/ifsx">ifsx</a></h3>
+        <p>Takes an IFS boot image apart into a folder plus a buildfile, and packs it back. Command line, desktop app, servlet.</p>
+        <p class="links"><a href="https://github.com/gvergine/ifsx">repo</a><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">article</a></p>
+      </div>
+    </li>
+    <li>
+      <span class="when">earlier</span>
+      <div>
+        <h3><a href="{{ '/qnx-buildfile-lang/' | relative_url }}">qnx-buildfile-lang</a></h3>
+        <p>A parser and validator for QNX buildfiles, with plugins for VS Code and Eclipse and a CLI you can run in CI. On Maven Central.</p>
+        <p class="links"><a href="https://github.com/gvergine/qnx-buildfile-lang">repo</a><a href="{{ '/qnx-buildfile-lang/' | relative_url }}">documentation</a></p>
+      </div>
+    </li>
+  </ul>
+
+  <h2>Writing</h2>
+  <ul class="writing">
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">Which file did it try to open? Tracing open() on QNX 8</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">Stop rebuilding the image: a host folder inside a QNX 8 guest</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">Opening up a QNX IFS you didn't build</a></li>
+    <li><span class="when">Feb 2026</span><a href="{{ '/articles/qnx-directory-deployment-article' | relative_url }}">Copying directories in QNX buildfiles considered harmful</a></li>
+  </ul>
+
+  <p class="aside">QNX is a trademark of BlackBerry Limited. These are personal projects, not affiliated with or endorsed by BlackBerry or QNX.</p>
+</main>

@@ -1,8 +1,8 @@
-## gvergine.github.io
+# gvergine.github.io
 
-### projects
-* [qnx-buildfile-lang](/qnx-buildfile-lang)
+Source of https://gvergine.github.io, a small Jekyll site served by GitHub Pages.
 
-### articles
- * [Copying Directories in QNX Buildfiles Considered Harmful](/articles/qnx-directory-deployment-article.md)
-
+- `index.html`: the landing page
+- `articles/`: articles, Markdown with `layout: post`
+- `_layouts/`, `assets/site.css`: the look of the site
+- `qnx-buildfile-lang/`: generated documentation, served as is
