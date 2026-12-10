@@ -1,20 +1,38 @@
 ---
 layout: post
-title: "Which file did it try to open? Tracing open() on QNX 8"
-description: "Periscope records every file open of the QNX processes you watch, including the failures, and streams them to a desktop app. How it works and what it costs."
+title: "Periscope: tracing file opens on QNX 8 with a preloaded library"
+description: "Design, interception coverage, overhead and limitations of Periscope, a tracer for file open calls of selected processes on QNX 8."
 date: 2026-12-10
 author: Giovanni Vergine
-tags: [qnx, periscope, tracing, secpol, ld_preload, embedded]
-keywords: qnx strace, qnx file open trace, qnx secpol eacces, ld_preload qnx, qnx 8 debugging
+tags: [qnx, periscope, tracing, secpol, ld_preload]
+keywords: qnx file open trace, qnx secpol eacces, ld_preload qnx, qnx 8 tracing
 ---
 
-# Which file did it try to open? Tracing open() on QNX 8
+# Periscope: tracing file opens on QNX 8 with a preloaded library
 
-A service starts under a new security policy and dies with `EACCES`. The log says "permission denied". It doesn't say on what.
+## 1. Scope
 
-On Linux I'd run `strace -e trace=openat` and have the answer in ten seconds. QNX 8 has no strace. It has the instrumented kernel and System Profiler, which can show a great deal, but getting from a kernel event trace to "this path, these flags, this errno" is real work, and you usually want the answer while the service is failing in front of you.
+Periscope records the file open calls of selected processes on a QNX 8 system and delivers them to a client over TCP. For each call it reports the process, the thread, the function, the path, the flags, the result and, on failure, the errno.
 
-So I wrote Periscope. It shows, live, which files the processes you pick are opening, and what each open returned:
+The motivating case is the diagnosis of security policy (secpol) denials. A process that fails with `EACCES` or `EPERM` usually does not report the path it attempted to open. QNX 8 provides kernel event tracing through the instrumented kernel and System Profiler, but deriving per-call path and errno information from a kernel trace requires additional processing.
+
+Requirements:
+
+1. Selection of the traced processes at run time, by name or PID.
+2. Overhead indistinguishable from measurement noise for processes that are not traced.
+3. No effect on the behaviour of the traced process, including in case of internal errors.
+
+## 2. Components
+
+| Component | Description |
+| --- | --- |
+| Lens, `libperiscope.so` | Loaded with `LD_PRELOAD`. Wraps `open`, `openat`, `creat`, `fopen`, `freopen`, `opendir`, `sopen`, `open_ext` |
+| Daemon, `periscoped` | Owns the shared-memory control block and registration table, drains the per-process rings, serves clients |
+| Protocol, PWP | Binary protocol over TCP, port 7770, specified in `docs/pwp.md` |
+| `pwpdump` | Command-line client with strace-style output |
+| Periscope GUI | Qt 6 desktop client (Linux, Windows, macOS) |
+
+Example output of `pwpdump`:
 
 ```
 $ pwpdump -h 10.0.2.15 -W myservice
@@ -22,82 +40,84 @@ $ pwpdump -h 10.0.2.15 -W myservice
 12:04:31.204640 myservice[4100/1] fopen("/data/cache/index", O_RDWR|O_CREAT|O_TRUNC) = -1 EPERM (1)
 ```
 
-There is also a Qt desktop app that shows the same stream as a table you can filter, with failures in amber.
+## 3. Interception coverage
 
-## Three pieces
+A preloaded library intercepts only calls resolved through the dynamic symbol table. Coverage therefore depends on how libc calls its own functions. `libc.so.6` of QNX 8 was disassembled for x86_64 and aarch64le, and the findings were confirmed by the end-to-end test on QEMU:
 
-The **lens** is a small shared library, `libperiscope.so`, loaded into processes with `LD_PRELOAD`. It wraps `open`, `openat`, `creat`, `fopen`, `freopen`, `opendir`, `sopen` and `open_ext`.
+1. Inside libc, functions that open files call `open`, `fopen` or `opendir` through the PLT. Opens performed by `getpwnam`, `getgrnam`, `mkstemp`, `tzset`, `openlog`, `daemon`, `getutent`, `scandir` and `glob` are therefore intercepted.
+2. `fopen` does not call `open`. Its call chain is `fopen → _fsopen → sopen → _vopen → _open_ext → _connect_ctrl`. Programs that call `sopen` or `open_ext` directly would not be seen through the `open` wrapper; both functions are therefore wrapped.
+3. A thread-local guard suppresses nested reports. An `fopen` is reported once, as `fopen`.
+4. `_connect_ctrl` is not wrapped. It has no public prototype in SDP 8, and its other callers (`stat`, `access`, `unlink`, `rename`, `chdir`, `shm_open`) do not open files.
 
-The **daemon**, `periscoped`, owns a block of shared memory, collects what the lenses record and serves it over TCP.
+Not intercepted: shared objects loaded by the runtime linker; IPC objects opened through `_connect` (`shm_open`, `mq_open`, `sem_open`, `name_open`); code that sends `_IO_CONNECT` messages directly.
 
-The **clients** are `pwpdump`, which prints strace-style lines, and the GUI. They speak a small binary protocol I called PWP, documented in the repo, so writing another client is an afternoon.
+## 4. Lens states and overhead
 
-## Which opens it actually sees
+| State | Work per intercepted call | Transition |
+| --- | --- | --- |
+| Dormant (no daemon) | One counter increment; every 64 calls, if 2 s have elapsed, one attach attempt | Attach succeeds |
+| Attached, not traced | One atomic load and comparison of the generation counter | Generation changes |
+| Traced | The original call, a `ClockCycles()` timestamp, one ring record | Generation changes |
 
-Preloading only catches calls that go through the dynamic symbol table. That raised the obvious question: when libc opens a file on your behalf, does it call `open` through the PLT, or internally?
+Measurement: `tools/vm/vm.sh bench`, 100 000 failing `open()` calls, minimum of 5 rounds, nanoseconds per call, QNX 8 on QEMU.
 
-I disassembled `libc.so.6` on QNX 8, x86_64 and aarch64le, to find out. Inside libc, everything that opens a file calls `open`, `fopen` or `opendir` through the PLT. So the lens sees `getpwnam` reading `/etc/passwd`, `mkstemp`, the time zone files read by `tzset`, `openlog`, `scandir`, `glob`.
-
-`fopen` was the surprise. It doesn't go through `open` at all: it runs `fopen → _fsopen → sopen → _vopen → _open_ext → _connect_ctrl`. A program that calls `sopen` or `open_ext` directly would slip past an `open` wrapper, so the lens wraps those two as well. A thread-local guard stops the nested call from being reported twice, so an `fopen` shows up once, as `fopen`.
-
-What it doesn't see: shared libraries loaded by the runtime linker, IPC objects (`shm_open`, `mq_open`, `sem_open`, `name_open`), and code that builds its own `_IO_CONNECT` message.
-
-## What it costs
-
-The lens is loaded into processes nobody is watching, possibly every process on the system, so its idle cost was the number I cared about most.
-
-Each lens is in one of three states:
-
-- **Dormant**, no daemon running: one counter increment per call. Every 64 calls, if at least 2 seconds have passed, it tries to attach.
-- **Attached, not watched**: one atomic load and a compare per call.
-- **Watched**: the real call, a `ClockCycles()` timestamp, and one record written into a ring buffer.
-
-Measured with 100 000 failing opens in QEMU, best of five rounds, nanoseconds per call:
-
-| | x86_64 (KVM) | aarch64 (emulated) |
+| Configuration | x86_64 (KVM) | aarch64 (emulated) |
 | --- | --- | --- |
 | No lens | 16 600 to 16 800 | 77 900 |
 | Lens, no daemon | 16 700 to 16 800 | 78 000 |
-| Lens, not watched | 16 600 to 16 800 | 80 000 |
-| Lens, watched | 16 700 | 81 100 |
+| Lens, not traced | 16 600 to 16 800 | 80 000 |
+| Lens, traced (one event per call) | 16 700 | 81 100 |
 
-On x86_64 the lens disappears in the noise of the message to the process manager. On emulated aarch64 it adds about 3% unwatched and 4% watched, and that's an upper bound, because emulation inflates the lens's own instructions more than the kernel's work.
+On x86_64 the difference is within the variation of the message exchange with the process manager. On aarch64 the lens adds approximately 3% when not traced and 4% when traced. Because emulation increases the cost of the lens's own instructions more than that of the kernel's work, the aarch64 figures are an upper bound.
 
-## Shared memory, no locks
+## 5. Shared memory
 
-Three kinds of objects live under `/dev/shmem/periscope/`:
+On QNX the objects reside under `/dev/shmem/periscope/`.
 
-- `ctl`, written by the daemon and read by every lens: the watch table (up to 64 entries) and a generation counter.
-- `reg`, 1024 slots that lenses claim with a compare-and-swap so the daemon can find them.
-- `ring.<pid>`, one per traced process: a lock-free ring with many writers (the process's threads) and one reader (the daemon).
+| Object | Writer | Readers | Content |
+| --- | --- | --- | --- |
+| `ctl` | daemon | every lens, read-only | Magic, layout version, generation, daemon PID, default ring size, 64 watch entries |
+| `reg` | each lens, one slot | daemon | 1024 PID slots, claimed by compare-and-swap |
+| `ring.<pid>` | threads of that process | daemon | Ring header and data area |
 
-The watch table is updated like a seqlock. The daemon makes the generation odd, edits, makes it even. A lens copies the table only while the generation is even and unchanged across the copy. If a ring fills up, the lens drops the event and counts the drop. It never waits.
+The ring is lock-free with multiple writers and a single reader. The reader zeroes consumed space. When a ring is full, the event is dropped and counted; writers never wait.
 
-## Rules for code that lives in every process
+The watch table is updated with a seqlock protocol: the daemon sets the generation to an odd value, modifies the table and sets it to an even value. A lens copies the table only while the generation is even and unchanged for the duration of the copy.
 
-A bug in a library preloaded into every service breaks boot. I test that case on purpose: one of the tests builds a boot image with the lens and the daemon inside, where every service is started with the lens preloaded.
+On exit, and on start for a block left by a terminated daemon, the daemon sets the generation to a reserved value. Lenses then return to the dormant state and attach to the new block. Lenses never unmap a control block, since another thread may be reading it; each daemon restart therefore leaves two small mappings per process.
 
-So the lens follows a short list of rules. libc only. No `malloc` on the hot path. Never block. Never call a wrapped function from inside the lens. On any error during setup, behave as if the lens weren't loaded at all.
+## 6. Constraints on the lens
 
-One QNX detail to know about. QEMU images made with `mkqnximage` use secure procfs by default, and there a non-root process can't read even its own `/proc/<pid>` files. The lens can't rely on `/proc/self`. The end-to-end test traces a process running as uid 100 to keep that honest.
+The lens is loaded into processes that are not under investigation, potentially all services of the system. A defect in it can prevent the system from booting. The implementation follows these rules:
 
-## Trying it
+1. libc only.
+2. No dynamic allocation on the call path.
+3. No blocking operations.
+4. No calls to wrapped functions from within the lens.
+5. On any error during initialisation, the process continues as if the lens were not loaded.
 
-Periscope is Apache-2.0, built for QNX 8 on x86_64 and aarch64le. The QNX licence doesn't let me distribute binaries built with the SDP, so you build it with your own:
+The QEMU images built with `mkqnximage` use secure procfs by default, in which a non-root process cannot read its own `/proc/<pid>` entries. The lens does not use `/proc/self`; the end-to-end test traces a process running as uid 100 to verify this. A separate test builds a boot image containing the lens and the daemon, with every service started with the lens preloaded.
+
+## 7. Limitations
+
+1. Opens listed as not intercepted in section 3.
+2. Events are lost when a ring is full; the loss is counted and reported.
+3. On Linux, glibc's `fopen` is reported, but opens performed inside other glibc functions are not.
+4. Distribution is in source form only. Binaries built with the QNX SDP cannot be redistributed under its licence.
+
+## 8. Build and availability
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
-cmake --preset qnx-x86_64
+cmake --preset qnx-x86_64          # or qnx-aarch64le
 cmake --build build/qnx-x86_64
 cmake --install build/qnx-x86_64
 ```
 
-The repo includes `tools/vm/vm.sh`, which builds a QEMU image, boots it with user-mode networking and runs the end-to-end test, so you can see it work before putting it anywhere near a real target.
+`tools/vm/vm.sh` builds a QEMU image with `mkqnximage`, boots it with user-mode networking and runs the end-to-end test.
 
-- Target side (lens, daemon, `pwpdump`): [gvergine/periscope-qnx](https://github.com/gvergine/periscope-qnx)
-- Desktop app (Linux, Windows, macOS packages): [gvergine/periscope-gui](https://github.com/gvergine/periscope-gui)
-
-If you have a secpol denial that Periscope doesn't explain, open an issue with the policy and what you expected to see. Those are the cases I most want to hear about.
+- Target components: [gvergine/periscope-qnx](https://github.com/gvergine/periscope-qnx), Apache-2.0
+- Desktop client: [gvergine/periscope-gui](https://github.com/gvergine/periscope-gui), Apache-2.0
 
 ---
 

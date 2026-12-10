@@ -1,26 +1,28 @@
 ---
 layout: post
-title: "Copying Directories in QNX Buildfiles Considered Harmful"
-description: "Why deploying a whole host directory into a QNX IFS with mkifs causes non-reproducible images, bloat and hidden dependencies, and how to find and replace those lines."
+title: "Directory deployments in QNX buildfiles: effects and alternatives"
+description: "Analysis of deployment statements that copy a host directory into a QNX IFS with mkifs, their effects on reproducibility, image content and verification, and alternatives."
 date: 2026-02-18
 author: Giovanni Vergine
-tags: [qnx, embedded, buildfiles, mkifs, automotive, best-practices, rtos]
-keywords: qnx buildfile, mkifs, type=dir, qnx ifs image, qnx buildfile best practices, qnx buildfile validation, embedded systems, automotive software
+tags: [qnx, buildfiles, mkifs, ifs, validation]
+keywords: qnx buildfile, mkifs, type=dir, qnx ifs image, qnx buildfile validation
 ---
 
-# Copying directories in QNX buildfiles considered harmful
+# Directory deployments in QNX buildfiles: effects and alternatives
 
-Almost every QNX buildfile I have seen has a line like this somewhere:
+## 1. Scope
+
+This note examines buildfile deployment statements whose source is a directory on the build host, for example:
 
 ```
 /etc = /home/build/config
 ```
 
-I think it should go. Here is why, and what I replace it with.
+It describes how `mkifs` processes such statements, the consequences for the resulting IFS image, how the statements can be detected, and how they can be replaced. Section 7 describes a general validation sequence for buildfiles, of which the detection of directory deployments is one step.
 
-## What mkifs does with it
+## 2. Processing by mkifs
 
-Most lines in a buildfile name one file on the host and one path on the target:
+A deployment statement normally maps one host file to one target path:
 
 ```
 /proc/boot/slogger2 = slogger2
@@ -28,57 +30,51 @@ Most lines in a buildfile name one file on the host and one path on the target:
 [uid=0 gid=0 perms=0755] /usr/sbin/io-pkt-v6-hc = io-pkt-v6-hc
 ```
 
-You can point at any file in the finished IFS and find the line that put it there.
+Each file in the resulting image can therefore be traced to exactly one statement.
 
-`/etc = /home/build/config` is different. If `/home/build/config` happens to be a directory on the host, mkifs walks it recursively and copies whatever it finds into `/etc` on the target: every file, every subdirectory, as they are at the moment mkifs runs.
+When the source path of a statement is a directory, `mkifs` traverses that directory recursively and adds every file and subdirectory it contains at the time of the build. The set of files added to the image is consequently defined by the state of the host file system, not by the buildfile.
 
-That last part is the problem. The content of that directory belongs to whoever wrote to it last. That might be your build system, a colleague, the CI job, a debug config somebody forgot, or a core dump from yesterday's crashed unit test. mkifs packs all of it, and the image boots with all of it.
+## 3. Effects
 
-## What goes wrong
+### 3.1 Reproducibility
 
-### The same buildfile gives different images
+Two builds from the same buildfile on the same machine produce different images if files have been added to or removed from the source directory between them. `mkifs` reports no difference. In projects subject to ISO 26262, where the deployed software of each ECU must be identified, a statement whose content is determined at build time does not satisfy that requirement.
 
-Run the build twice on the same machine and you can get two different IFS files. Someone added a file to the source directory in between, or deleted one. No error, no warning, no diff to look at. Tuesday's image works and Wednesday's doesn't, and the buildfile has not changed.
+### 3.2 Image size
 
-For automotive projects this is a real compliance issue. ISO 26262 expects you to show exactly what software is deployed on each ECU, and a line that means "whatever was in that folder" can't show that.
+The IFS is loaded into RAM in its entirety at boot. Files that enter the image through a directory deployment increase memory use and load time without appearing in the buildfile.
 
-### The image grows and nobody knows why
+Observed case: an IFS grew by 12 MB between two builds with identical buildfile and identical sources. The cause was a `.git` directory inside a deployed source directory, whose content had been obtained by cloning a repository. Boot time increased measurably.
 
-The whole IFS is loaded into RAM at boot. On an automotive SoC the memory budget is shared by dozens of processes, so a few megabytes matter.
+### 3.3 Content audit
 
-I once chased an IFS that had grown by 12 MB between two builds. The buildfile was the same. The sources were the same. The cause was a `.git` directory: the content of the deployed directory had been cloned from a repository, history included, and mkifs copied the history too. Boot time went up measurably.
+Every file in the IFS is accessible to processes on the target. A directory deployment may include development scripts, build logs containing host paths and user names, debug symbols, or test configuration with credentials. A complete list of target files, with a justification for each, cannot be derived from the buildfile and requires inspection of the host directory at build time.
 
-With directory deployments, every size jump starts a hunt like that one.
+### 3.4 File attributes
 
-### More files on the target than you can account for
-
-Every file in the IFS can be read by processes on the target. A swept-in directory can bring development scripts, build logs with paths and user names, debug symbols, or test configs with credentials. On a safety-critical system you want to list every file on the target and say why it is there. With a directory copy you can only do that by inspecting the host folder at build time, which is the job the buildfile was supposed to do.
-
-### Permissions you didn't set
-
-When you deploy files one by one, you set their attributes:
+Attributes on an individual deployment apply to that file:
 
 ```
 [uid=0 gid=0 perms=0644] /etc/config/network.conf = output/config/network.conf
 [uid=0 gid=0 perms=0600] /etc/config/secrets.conf = output/config/secrets.conf
 ```
 
-The attributes on a `[type=dir]` line apply to the directory entry. The files inside get default attributes. If your security model relies on `secrets.conf` being 0600, a directory copy won't give you that.
+Attributes on a `[type=dir]` statement apply to the directory entry. Files inside the directory receive default attributes. A security model that depends on per-file permissions is not expressed by such a statement.
 
-A related trap, while we're on attributes. Say a buildfile uses a macro or a variable for the owner:
+A related behaviour concerns undefined macros and variables in attributes. Given:
 
 ```
 [uid=MY_UID gid=${MY_GID}] /myfile = {
 }
 ```
 
-If neither is defined, mkifs doesn't complain:
+with neither `MY_UID` nor `MY_GID` defined, `mkifs` completes without a diagnostic:
 
 ```
   42fca0        0     ----     ----     myfile=/tmp/mkxfs.eAcQ5X (4294967295)
 ```
 
-and on the target the file belongs to root:
+and the file is owned by uid 0 and gid 0 on the target:
 
 ```
 Welcome to QNX OS 8.0!
@@ -86,72 +82,70 @@ Welcome to QNX OS 8.0!
 -rw-r--r--  1 0 0 0 2026-02-18 22:30 myfile
 ```
 
-### Dependencies you can't see
+### 3.5 Dependencies between images
 
-Most real QNX systems have more than one image: an IFS for early boot, then an EFS or an NFS mount for the rest. A script that arrives in the IFS through a directory copy, say `/etc/config/startup.sh`, may call something in `/opt/lib/libfoo.so` on the EFS, which isn't mounted yet when the script runs. If every file were listed in the buildfile, a reviewer would have a chance to spot that. Hidden inside a folder, nobody does.
+Systems commonly use an IFS for early boot and an EFS or a network file system for the remainder. A file that enters the IFS through a directory deployment, for example `/etc/config/startup.sh`, may reference a library such as `/opt/lib/libfoo.so` that is only available once the EFS is mounted. When files are listed individually, this dependency is visible during review of the buildfile. When they are deployed as a directory, it is not.
 
-### CI goes green anyway
+### 3.6 Verification in CI
 
-This one bothers me most. CI builds the image, mkifs exits 0, the job is green. Extra files, missing files, wrong files: none of it fails anything. The pipeline confirms that mkifs ran, which tells you very little about the image.
+A CI job that runs `mkifs` succeeds as long as `mkifs` exits with status 0. Additional, missing or incorrect files in a deployed directory do not change that status. The job therefore verifies that the image was built, not that its content is correct.
 
-## Why teams keep doing it
+## 4. Reasons for use
 
-One line is quicker to write than fifty. Drop a file into the folder and it shows up on the target, with no buildfile change, no review and no merge conflict. That is convenient, and it's also exactly the problem.
+Three reasons are commonly found:
 
-Then there is legacy. Someone wrote the line years ago, it works, and touching it feels risky. It has survived three product generations because the damage was never traced back to it.
+1. **Effort.** One statement replaces many. Files added to the directory reach the target without a change to the buildfile.
+2. **Legacy.** The statement predates the current team and has not caused an attributed failure.
+3. **Tooling.** Until recently no static analysis of QNX buildfiles was available, so the pattern could not be detected automatically.
 
-And there was no tooling. As far as I know, until recently nothing could check a QNX buildfile statically. No linter, no validator, nothing in CI beyond the exit code of mkifs. A pattern you can't detect doesn't get fixed.
+## 5. Detection
 
-## Finding them
+A deployment copies a directory in either of the following cases:
 
-Grepping for `type=dir` finds only some of them. A deployment copies a directory in two cases:
+1. The attribute section contains `type=dir` and the statement has a source path.
+2. The attribute section does not contain `type=dir`, and the source path refers to a directory on the host.
 
-1. The attributes say `type=dir` and there is a source path after the `=`.
-2. There is no `type=dir`, but the source path happens to be a directory on the host.
+Case 2 cannot be decided from the buildfile alone; it requires the build host's file system.
 
-The second case is nastier, because you can't tell from the buildfile. Any line with a source path might be a directory copy, and you only find out at build time, on the build machine.
-
-A `type=dir` line without a source path is fine. It creates an empty directory, which is how you make sure `/var/run` or `/tmp` exists:
+A `type=dir` statement without a source path creates an empty directory and is not affected:
 
 ```
-# fine: creates an empty directory on the target
+# empty directory
 [type=dir] /var/run
 
-# fine: empty directory with explicit permissions
+# empty directory with explicit attributes
 [type=dir uid=0 gid=0 perms=0755] /var/log
 
-# copies everything in the host directory
+# directory deployment (case 1)
 [type=dir] /etc = /home/build/config
 
-# also a directory copy, with no type=dir to warn you
+# directory deployment (case 2) if ${STAGE_DIR}/plugins is a directory
 [uid=0 gid=0 perms=0755] /opt/plugins = ${STAGE_DIR}/plugins
 ```
 
-In the last line, `${STAGE_DIR}` means even the source path depends on the build environment.
+In the last statement the source path also depends on the build environment through `${STAGE_DIR}`.
 
-## Replacing them
+## 6. Alternatives
 
-List every file and deploy each one:
+### 6.1 Explicit deployments
+
+Each file is listed with its attributes:
 
 ```
-# before
-/etc = /home/build/config
-
-# after
 [uid=0 gid=0 perms=0644] /etc/network.conf = /home/build/config/network.conf
 [uid=0 gid=0 perms=0644] /etc/system.conf = /home/build/config/system.conf
 [uid=0 gid=0 perms=0600] /etc/auth.conf = /home/build/config/auth.conf
 ```
 
-More lines, and you have to touch the buildfile whenever a config file is added. Good. Adding a file to the image should be a decision somebody reviews, and it should show up in the git log.
+Adding a file to the image then requires a change to the buildfile, which is subject to review and recorded in version control.
 
-### Directories with hundreds of files
+### 6.2 Generated lists
 
-Plugin or resource directories can hold hundreds of files, and nobody will maintain that list by hand. Three things that work:
+For directories with many files, a build step can scan the directory and emit the deployment statements. The generated list is deterministic and can be compared between builds. Placing it in a separate fragment, included or concatenated into the main buildfile, keeps the hand-written part separate from the generated part.
 
-- **Generate the list.** A script scans the directory and writes the deployment lines as part of the build. The output is deterministic and you can diff it between builds, so an added or removed file shows up in review.
-- **Keep it in a fragment.** Put the generated lines in their own file and include or concatenate it into the main buildfile, so the hand-written part stays readable.
-- **Let a validator write the first version.** The `standalone-validator` example in [qnx-buildfile-lang](https://github.com/gvergine/qnx-buildfile-lang) flags directory deployments, walks the source directory and prints the per-file lines:
+### 6.3 Validator output
+
+The `standalone-validator` example of [qnx-buildfile-lang](https://github.com/gvergine/qnx-buildfile-lang) reports directory deployments and prints the equivalent per-file statements, which can serve as the initial version of an explicit list:
 
 ```bash
 java -jar standalone-validator.jar -r suggestions.txt my.build
@@ -165,20 +159,18 @@ WARNING in my.build: Directory deployment: /etc = /home/build/config
     /etc/system.conf = /home/build/config/system.conf
 ```
 
-## The other buildfile bugs
+## 7. Validation sequence for buildfiles
 
-Directory copies are one problem among several. The ones that cost me the most time were smaller: a misspelled attribute, a `perms` value in the wrong format, the same path deployed twice with different attributes, a `${VAR}` that the build environment never set.
+Directory deployments are one of several classes of buildfile defects. Others include misspelled attribute names, attribute values of the wrong type, duplicate target paths and undefined variables. The following sequence detects them before `mkifs` runs:
 
-I check buildfiles in this order, before mkifs runs:
+1. **Parsing.** Syntax errors: unclosed brackets, malformed attribute sections, missing paths.
+2. **Variable substitution.** `${VAR}` references are replaced with values from the environment. Checks on paths are only meaningful after substitution. Undefined variables are reported at this step (see the attribute behaviour in 3.4).
+3. **Attribute checks.** Attribute names must be known to `mkifs`. Values must have the expected type: `perms` octal, `uid` and `gid` numeric, `type` one of `file`, `dir`, `link`, `fifo`. This detects, for example, `[perm=0755]` and `[tpye=link]`.
+4. **Duplicate target paths.** Two statements with the same target path, of which only one takes effect.
+5. **Directory deployments**, as defined in section 5.
+6. **Project rules.** Constraints specific to a project, for example the location of binaries, prohibited permissions or reserved paths.
 
-1. **Parse.** Unclosed brackets, broken attribute sections, missing paths. mkifs would find these too, ten minutes into the build. A parser finds them in the editor.
-2. **Substitute variables.** Many checks are meaningless on raw text: `/usr/lib` is a valid path, `${STAGE_DIR}/lib` could be anything. Substituting also tells you which variables are undefined, which matters given the uid example above.
-3. **Check attributes.** Known names only, values of the right type: `perms` octal, `uid` and `gid` numeric, `type` one of `file`, `dir`, `link`, `fifo`. This catches `[perm=0755]` and `[tpye=link]`, which mkifs ignores or reads in ways you didn't intend.
-4. **Look for duplicate paths.** Two lines for the same target path means one silently wins. It's nearly always a copy-paste slip or a badly resolved merge.
-5. **Flag directory deployments**, as above.
-6. **Run your own rules.** Every project has conventions: binaries only under `/proc/boot`, no `perms=0777`, some paths reserved.
-
-For the last step, qnx-buildfile-lang loads custom validators from a JAR. This one forbids world-writable files:
+qnx-buildfile-lang implements step 6 through validator classes loaded from a JAR. The following example reports world-writable permissions:
 
 ```java
 public class MyProjectValidator extends BaseDSLValidator {
@@ -200,11 +192,11 @@ public class MyProjectValidator extends BaseDSLValidator {
 }
 ```
 
-Build it into a JAR, pass it with `-c`, and it runs next to the standard checks. A rule in a JAR gets enforced. A rule on a wiki page mostly doesn't.
+The JAR is passed to the validator with `-c` and its checks run together with the standard ones.
 
-## In CI
+## 8. CI integration
 
-All of it fits in one CI step, before mkifs:
+The sequence runs as a single command, placed before `mkifs`:
 
 ```bash
 java -jar standalone-validator.jar \
@@ -215,20 +207,23 @@ java -jar standalone-validator.jar \
     src/ifs/*.build
 ```
 
-`--strict-vars` fails on undefined variables, `-W` fails on warnings as well as errors, `-c` loads your rules, `-r` writes a report you can archive for audits. Exit code 0 means clean and 1 means something failed, so Jenkins, GitLab CI or GitHub Actions can use it as is.
+| Option | Effect |
+| --- | --- |
+| `--strict-vars` | Undefined variables are errors |
+| `-W` | Warnings are treated as errors |
+| `-c` | Loads project-specific validators |
+| `-r` | Writes a report for archiving |
 
-## In the editor
+The exit status is 0 on success and 1 on any failure.
 
-The same checks run while you type, in the VS Code and Eclipse plugins of [qnx-buildfile-lang](https://github.com/gvergine/qnx-buildfile-lang). Unknown attributes get a red underline and a quick fix for the likely typo, duplicate paths get a warning, `[` offers the list of valid attributes, and the outline shows the structure of the file.
+## 9. Editor integration
 
-![](vscode_plugin.gif)
+The VS Code and Eclipse plugins of qnx-buildfile-lang run the same checks during editing: unknown attribute names with suggested corrections, duplicate paths, completion of attribute names and values, an outline of the file, and syntax highlighting. The VS Code extension uses the Language Server Protocol. The directory deployment check is enabled by setting `qnx-buildfile-lang.customValidatorJarPath` to the validator JAR.
 
-The VS Code extension talks to a language server, so validation runs in the background as you edit. For the directory check, point the `qnx-buildfile-lang.customValidatorJarPath` setting at the validator JAR and the warning "Copying whole directories from host is considered harmful" appears on the line itself.
-
-I'd like buildfiles to get the review and tooling source code gets. They decide what runs on the target, with which permissions and which libraries, and today most of them are edited by hand and checked by nothing but mkifs's exit code.
+![VS Code extension](vscode_plugin.gif)
 
 ---
 
 *Giovanni Vergine is a PM working on automotive embedded systems.*
 
-*[qnx-buildfile-lang](https://github.com/gvergine/qnx-buildfile-lang) is an open-source toolkit for parsing, validating and analysing QNX buildfiles, available as a VS Code extension, an Eclipse plugin, a CLI tool and a Java library on [Maven Central](https://central.sonatype.com/search?q=qnx.buildfile.lang). It is listed on the [QNX Community Projects](https://gitlab.com/qnx/projects) page.*
+*[qnx-buildfile-lang](https://github.com/gvergine/qnx-buildfile-lang): parser, validator and editor support for QNX buildfiles, distributed as a VS Code extension, an Eclipse plugin, a CLI and a Java library on [Maven Central](https://central.sonatype.com/search?q=qnx.buildfile.lang). Listed on the [QNX Community Projects](https://gitlab.com/qnx/projects) page.*

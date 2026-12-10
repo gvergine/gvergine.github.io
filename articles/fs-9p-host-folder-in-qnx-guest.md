@@ -1,22 +1,24 @@
 ---
 layout: post
-title: "Stop rebuilding the image: a host folder inside a QNX 8 guest"
-description: "fs-9p is a QNX resource manager that mounts a host directory in a QNX 8 guest on QEMU over virtio-9p, so you can run programs straight from your build folder."
+title: "fs-9p: a virtio-9p file system for QNX 8 guests on QEMU"
+description: "Purpose, semantics, measured performance and restrictions of fs-9p, a QNX 8 resource manager that mounts a host directory over virtio-9p."
 date: 2026-12-10
 author: Giovanni Vergine
-tags: [qnx, qemu, virtio, 9p, embedded, development]
-keywords: qnx qemu shared folder, qnx virtio-9p, qnx 9p2000.L, qnx 8 qemu aarch64, qnx resource manager
+tags: [qnx, qemu, virtio, 9p]
+keywords: qnx virtio-9p, qnx 9p2000.L, qnx qemu shared folder, qnx 8 aarch64 qemu
 ---
 
-# Stop rebuilding the image: a host folder inside a QNX 8 guest
+# fs-9p: a virtio-9p file system for QNX 8 guests on QEMU
 
-The usual loop for testing QNX code in QEMU goes: build on the host, put the binary in the image, rebuild the image, reboot the VM, test. Or set up networking in the guest and copy files with scp each time. Both work, and both get tedious when you do it forty times a day.
+## 1. Scope
 
-Linux guests solved this long ago with virtio-9p: QEMU shares a host directory and the guest mounts it. QNX had no driver for it, so I wrote one. It's called fs-9p.
+fs-9p is a QNX 8 resource manager that implements the client side of the 9P2000.L protocol over QEMU's virtio-9p device. It mounts a directory of the host in the guest without a network stack.
 
-## What it looks like
+Intended use: during development, the guest boots a minimal IFS, while programs, shared libraries, tools and data remain in a host directory and are executed from the mount. A rebuilt program is available in the guest without rebuilding the image or copying files.
 
-On the host, give QEMU a directory to share:
+## 2. Usage
+
+Host:
 
 ```
 qemu-system-aarch64 -M virt ... \
@@ -24,58 +26,75 @@ qemu-system-aarch64 -M virt ... \
   -device virtio-9p-device,fsdev=fs0,mount_tag=hostshare
 ```
 
-In the guest:
+Guest:
 
 ```
-fs-9p hostshare /mnt/host
+fs-9p hostshare /mnt/host      # mount
+slay fs-9p                     # unmount
 ```
 
-That's it. `/mnt/host` is now your host directory. To unmount, `slay fs-9p`.
+## 3. Dependencies and privileges
 
-## Why that changes the workflow
+fs-9p requires only `procnto` and the C runtime libraries, and can therefore be started from the IFS. It runs without root with three abilities: `mem_phys`, `interrupt` and `pathspace`. The mount is `nosuid`. POSIX permissions are enforced in the guest.
 
-fs-9p starts from the IFS and needs nothing but `procnto` and the C runtime libraries. No network stack, no disk driver. So the boot image can stay tiny, and everything else (your programs, their shared libraries, tools, test data) lives in a folder on the host and runs straight from the share.
+## 4. Semantics
 
-Rebuild on the host, run in the guest. No image to rebuild, nothing to copy.
+Supported: read, write, create, truncate, `chmod`, `chown`, `utime`, `fsync`, `mkdir`, `rmdir`, `rename`, symbolic and hard links, `df`, execution of programs from the mount. Multiple requests may be in flight; signals interrupt long transfers; timeouts are recovered; an optional metadata cache is available.
 
-For that to work, the share has to behave like a real filesystem, and most of the time went into that part. Permissions and ownership, symlinks and hard links, atomic renames, truncate, `fsync`, running executables from it. POSIX permissions are enforced in the guest, and the share is mounted `nosuid`.
+Differences from a local file system:
 
-It can keep several requests in flight, signals interrupt long transfers, it recovers from timeouts and unmounts cleanly. It also runs without root, with three abilities: `mem_phys`, `interrupt` and `pathspace`.
+| Aspect | Behaviour |
+| --- | --- |
+| Writes | Write-through. Each `write()` reaches the host before returning. `fsync()` additionally requests a flush on the host |
+| Append | With `O_APPEND` the host file is opened in append mode; appends from guest and host do not overwrite each other |
+| Special files | `mkfifo` and `mknod` fail with `ENOTSUP` |
+| Truncation | Only the file size can be set. Freeing a range that does not reach the end of the file fails with `ENOTSUP`; `posix_fallocate()` extends without reserving space |
+| Removed open files | Remain usable if opened with `open()` |
+| Full host disk | Writes and `mkdir` fail with `ENOSPC`; reads, listings and removals continue to work |
+| Read-only mount (`-o ro`) | Modifying operations fail with `EROFS` |
 
-## How fast
+## 5. Performance
 
-Measured on QEMU 10.2.1 with TCG, so an aarch64 guest emulated on an x86_64 host, two CPUs, 1 GiB of RAM, the share on an NVMe disk. The comparison is the guest's own QNX6 disk in the same VM.
+Conditions: measured on 2026-10-04 with `tests/integration/bench.sh`; QEMU 10.2.1 with TCG (aarch64 guest emulated on an x86_64 host); `-smp 2`; 1 GiB guest RAM; `security_model=none`; host directory on an ext4 file system on NVMe with warm page cache. Single runs; repeated runs of large transfers varied by up to ±25%. Reference: the guest's QNX6 disk (virtio-blk) in the same VM.
 
-| 32 MiB file, `dd` | Share (default msize 512 KiB) | QNX6 disk |
+Sequential transfers, 32 MiB file, `dd`, default msize 512 KiB:
+
+| Request size | fs-9p | QNX6 disk |
 | --- | --- | --- |
-| read, 1 MiB requests | 160–188 MB/s | 487 MB/s |
-| write, 1 MiB requests | 160–176 MB/s | 322 MB/s |
-| read, 4 KiB requests | 14–15 MB/s | 27 MB/s |
-| write, 4 KiB requests | 12–13 MB/s | 16 MB/s |
+| read 1 MiB | 160–188 MB/s | 487 MB/s |
+| write 1 MiB | 160–176 MB/s | 322 MB/s |
+| read 64 KiB | 105–112 MB/s | 231 MB/s |
+| write 64 KiB | 86–101 MB/s | 121 MB/s |
+| read 4 KiB | 14–15 MB/s | 27 MB/s |
+| write 4 KiB | 12–13 MB/s | 16 MB/s |
 
-Big transfers reach about 40 to 50% of the local disk. Each request is copied from the client's message into the DMA buffer, and in an emulated guest every copy is emulated too. Small requests are close to local, because there the fixed costs dominate on both sides: QNX message passing, the virtqueue round trip, the emulation.
+Large transfers reach approximately 40–50% of the local disk. Each request is copied from the client message into the DMA buffer, and in an emulated guest each copy is emulated. For small requests the per-request costs (QNX message passing, virtqueue round trip, emulation) dominate in both cases.
 
-Small files are where you notice it most. `ls -l` on a tree runs at about 1259 stats a second against 2600 on the QNX6 disk, because every lookup is a few 9P round trips. If the tree rarely changes on the host, the `cache=` option (for example `cache=5000`) roughly doubles that.
+Small files, 500 files:
 
-## The catches
+| Operation | fs-9p | QNX6 disk |
+| --- | --- | --- |
+| create | 428–475 /s | 691 /s |
+| `stat` (`ls -l`) | 1259 /s | 2600 /s |
+| open, read, close | 807–852 /s | 1127 /s |
+| unlink | 498–514 /s | 1304 /s |
 
-**aarch64 only.** fs-9p drives virtio-9p over the virtio-mmio transport on QEMU's `virt` machine, aarch64le QNX 8.0, QEMU 8.2 or later. On x86 QEMU machines the 9P device sits on PCI, which fs-9p doesn't drive, and I've never tested an x86_64 guest.
+Each operation consists of several 9P round trips; without the cache, each lookup walks from the root. For trees that change rarely on the host, `cache=MS` (for example `cache=5000`) approximately doubles the rate of repeated `stat`. With two concurrent clients, `requests=4` (the default) allows both to proceed in parallel; `requests=1` serialises them.
 
-**Host symlinks and `mapped-xattr`.** With `security_model=mapped-xattr`, the usual choice when running QEMU without root, QEMU stores the guest's symlinks as regular files. Real symlinks that already exist on the host then can't be read: `ls -l` reports "Too many levels of symbolic links". A Linux guest sees exactly the same thing, it's QEMU's behaviour. With `security_model=none` they work.
+msize 1 MiB measured within noise of 512 KiB. The 512 KiB default uses approximately 1 MiB of physically contiguous DMA memory per mount.
 
-**No special files.** `mkfifo` and `mknod` on the share fail with `ENOTSUP`. A FIFO on a host folder would mean nothing to QNX anyway.
+## 6. Restrictions
 
-**Write-through.** Every `write()` reaches the host before it returns. There's no write-back cache, by design.
+1. **Architecture.** aarch64le QNX 8.0 guests on QEMU's `virt` machine, virtio-mmio transport, QEMU 8.2 or later. On x86 machines QEMU attaches the 9P device to PCI, which fs-9p does not support. x86_64 guests have not been tested.
+2. **Host symbolic links with `mapped-xattr`.** In this security model QEMU stores guest symbolic links as regular files and opens link targets with `O_NOFOLLOW`. Symbolic links created on the host can then not be read (`Treadlink` fails with `ELOOP`). Linux guests show the same behaviour. With `security_model=none` or `passthrough` they are readable.
 
-## Under the hood
+## 7. Implementation references
 
-The protocol is 9P2000.L, the Linux variant of Plan 9's file protocol. There's no formal spec for the `.L` part beyond the Linux kernel's own 9P client, so that client, together with the kernel's errno headers, served as the reference for message layouts and values. No Linux code went into fs-9p: the protocol library was written from scratch, and the virtio side follows the OASIS VIRTIO 1.2 specification.
+The protocol library was written without reuse of Linux code. Message layouts, flag and attribute values, and the Linux errno numbers translated by fs-9p were taken from the Linux kernel's 9P client (`include/net/9p/9p.h`, `net/9p/client.c`, `net/9p/protocol.c`), which is the de facto specification of 9P2000.L, and from `asm-generic/errno*.h`. The virtio transport follows the OASIS VIRTIO specification, version 1.2. The tests compare fs-9p's behaviour with QEMU's `v9fs_*` trace events.
 
-The tests check fs-9p against QEMU's own `v9fs_*` trace events, so a test can tell what reached the host, not only what the guest believed it sent.
+## 8. Build and availability
 
-## Getting it
-
-Apache-2.0, distributed as source. You need QNX SDP 8.0 to build it:
+QNX SDP 8.0, CMake 3.20 or later:
 
 ```
 source ~/qnx800/qnxsdp-env.sh
@@ -84,9 +103,9 @@ cmake --build build-qnx
 cmake --install build-qnx --prefix ~/fs-9p-install
 ```
 
-Put `sbin/fs-9p` in your image (with `mkqnximage`, one line in `local/snippets/system_files.custom`), start QEMU with the two options above, and mount. The user guide in the repo has the full QEMU command line, the tuning options and a list of every place where the share behaves differently from a local disk.
+`sbin/fs-9p` is added to the image; for images built with `mkqnximage`, through `local/snippets/system_files.custom`. The user guide in the repository contains the complete QEMU command line, the options and the full list of behavioural differences.
 
-[gvergine/qnx-fs-9p](https://github.com/gvergine/qnx-fs-9p)
+Source: [gvergine/qnx-fs-9p](https://github.com/gvergine/qnx-fs-9p), Apache-2.0, distributed as source.
 
 ---
 

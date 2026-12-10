@@ -1,14 +1,14 @@
 ---
 layout: default
 title: Giovanni Vergine
-description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
+description: Development and diagnostic tools for QNX SDP 8.0, with technical notes.
 ---
 <main class="home">
   <h1>Giovanni Vergine</h1>
 
-  <p class="lede">I manage automotive software projects for a living. In the evenings I write tools for QNX, mostly the ones I wished I had at work.</p>
+  <p class="lede">Development and diagnostic tools for QNX SDP 8.0, with technical notes on their design.</p>
 
-  <p>Everything below is open source under Apache-2.0. The QNX side is source only: the SDP licence doesn't allow me to ship binaries built with it, so you build them with your own.</p>
+  <p>All projects are licensed under Apache-2.0. Components that run on QNX are distributed as source only, since binaries built with the SDP cannot be redistributed; they are built with the user's own SDP installation.</p>
 
   <h2>Tools</h2>
   <ul class="work">
@@ -16,7 +16,7 @@ description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
       <span class="when">Dec 2026</span>
       <div>
         <h3><a href="https://github.com/gvergine/periscope-qnx">periscope</a></h3>
-        <p>See which files your QNX processes open, live, and which of those opens fail. A preload library, a small daemon and a desktop app. Built for chasing secpol denials.</p>
+        <p>Tracer for file open calls of selected processes, including failed calls with their errno. Preloaded library, daemon and desktop client. Intended for the diagnosis of secpol denials.</p>
         <p class="links"><a href="https://github.com/gvergine/periscope-qnx">target</a><a href="https://github.com/gvergine/periscope-gui">desktop app</a><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">article</a></p>
       </div>
     </li>
@@ -24,7 +24,7 @@ description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
       <span class="when">Oct 2026</span>
       <div>
         <h3><a href="https://github.com/gvergine/qnx-fs-9p">fs-9p</a></h3>
-        <p>Mounts a host folder inside a QNX 8 guest on QEMU over virtio-9p. Rebuild on the host, run in the guest, no image to rebuild. aarch64 guests only.</p>
+        <p>Resource manager that mounts a host directory in a QNX 8 guest on QEMU over virtio-9p (9P2000.L). aarch64 guests on the <code>virt</code> machine.</p>
         <p class="links"><a href="https://github.com/gvergine/qnx-fs-9p">repo</a><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">article</a></p>
       </div>
     </li>
@@ -32,7 +32,7 @@ description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
       <span class="when">Mar 2026</span>
       <div>
         <h3><a href="https://github.com/gvergine/ifsx">ifsx</a></h3>
-        <p>Takes an IFS boot image apart into a folder plus a buildfile, and packs it back. Command line, desktop app, servlet.</p>
+        <p>Extraction of IFS images into a directory and a buildfile, and repacking. Command-line interface, desktop application and servlet.</p>
         <p class="links"><a href="https://github.com/gvergine/ifsx">repo</a><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">article</a></p>
       </div>
     </li>
@@ -40,19 +40,19 @@ description: Open-source tools and notes for QNX 8 by Giovanni Vergine.
       <span class="when">earlier</span>
       <div>
         <h3><a href="{{ '/qnx-buildfile-lang/' | relative_url }}">qnx-buildfile-lang</a></h3>
-        <p>A parser and validator for QNX buildfiles, with plugins for VS Code and Eclipse and a CLI you can run in CI. On Maven Central.</p>
+        <p>Parser and validator for QNX buildfiles. VS Code and Eclipse plugins, command-line validator for CI, Java library on Maven Central.</p>
         <p class="links"><a href="https://github.com/gvergine/qnx-buildfile-lang">repo</a><a href="{{ '/qnx-buildfile-lang/' | relative_url }}">documentation</a></p>
       </div>
     </li>
   </ul>
 
-  <h2>Writing</h2>
+  <h2>Notes</h2>
   <ul class="writing">
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">Which file did it try to open? Tracing open() on QNX 8</a></li>
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">Stop rebuilding the image: a host folder inside a QNX 8 guest</a></li>
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">Opening up a QNX IFS you didn't build</a></li>
-    <li><span class="when">Feb 2026</span><a href="{{ '/articles/qnx-directory-deployment-article' | relative_url }}">Copying directories in QNX buildfiles considered harmful</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">Periscope: tracing file opens on QNX 8 with a preloaded library</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">fs-9p: a virtio-9p file system for QNX 8 guests on QEMU</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">ifsx: extraction and repacking of QNX IFS images</a></li>
+    <li><span class="when">Feb 2026</span><a href="{{ '/articles/qnx-directory-deployment-article' | relative_url }}">Directory deployments in QNX buildfiles: effects and alternatives</a></li>
   </ul>
 
-  <p class="aside">QNX is a trademark of BlackBerry Limited. These are personal projects, not affiliated with or endorsed by BlackBerry or QNX.</p>
+  <p class="aside">QNX is a trademark of BlackBerry Limited. These projects are independent and not affiliated with or endorsed by BlackBerry or QNX.</p>
 </main>
