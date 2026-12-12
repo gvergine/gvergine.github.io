@@ -12,6 +12,8 @@ keywords: qnot tutorial, qnx 8 /net, qnx remote file access, qnx 8 qnet alternat
 
 qnot makes the files and devices of other QNX 8 nodes available under `/net/<node>/`. This article goes through its use step by step on five virtual nodes, from the first `ls /net` to the loss of a node, and ends with what is needed to add qnot to an existing image. The functions that qnot does not provide, compared with Qnet, are described in [a separate article](/articles/qnot-and-qnet-functional-comparison).
 
+![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
+
 ## What is needed
 
 - QNX SDP 8.0 and CMake 3.21 or later, to build qnot and the image.

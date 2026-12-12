@@ -14,6 +14,8 @@ keywords: qnx 8 qnet replacement, qnx 8 /net, qnet discontinued, qnx distributed
 
 qnot gives a QNX 8 node access to the files and devices of other QNX 8 nodes through the path `/net/<node>/`, as Qnet did in QNX 7.1 and earlier. It runs in user space as a resource manager and needs no change to programs. Its use is described in [a separate article](/articles/using-qnot).
 
+![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
+
 This article compares the functions of the two. It lists what qnot provides, what it does not, and for each missing function whether the cause lies in QNX 8 or in the design of qnot. The comparison is based on the QNX 7.1 documentation of Qnet and on the acceptance tests of qnot. Qnet itself was not available for a side-by-side measurement.
 
 ## 2. Qnet in QNX 7.1
