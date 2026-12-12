@@ -57,12 +57,15 @@ Anything that starts from a path therefore works. Anything that starts from a pr
 | Services found with `name_open()` | Global namespace with `gns` | Only by path, `/net/node2/dev/name/local/...` |
 | Process creation on another node | Yes | No |
 | Process information of another node | Yes | Yes, through `/net/<node>/proc` |
-| Message queues on other nodes | Yes | No |
+| Message queues on other nodes | Partial: `mqueue` yes, `mq` no | No |
+| Shared memory between nodes | No | No |
 | `mmap()` of a remote file, running a program from `/net` | Not compared | No |
+| Booting a diskless node from another node's file system | Yes | No |
 | Several links with QoS policies | Yes | No |
 | Transport | Ethernet or IP | IP (TCP and UDP multicast) |
 | Mapping of user IDs | `mapany`, `maproot` | No |
-| Nodes with different byte order | No | No |
+| Nodes with different processor types, same byte order | Yes | Works in the tests, not a goal |
+| Nodes with different byte order | Limited: servers set `RESMGR_FLAG_CROSS_ENDIAN`, libc swaps | No |
 | Encryption, authentication | No | No |
 
 The following sections explain the rows where the two differ.
@@ -89,11 +92,15 @@ Both provide these functions, in different ways. Qnet delivered the event of a s
 
 inotify does not work on remote files. On QNX 8 a file system sends its change events to the `fsevmgr` of its own node, and the inotify descriptor of a program is a connection to the `fsevmgr` of the program's node. Connecting the two would require qnot to take the role of `fsevmgr` for remote paths. `tail -F`, which polls, works; `tail -f` of toybox, which uses inotify, does not.
 
-### 5.5 Transport and links
+### 5.5 Byte order
+
+From QNX 6.4.1, Qnet supported limited communication between nodes of different byte order. A server declared support with `RESMGR_FLAG_CROSS_ENDIAN`, libc swapped the standard messages, and servers with their own `devctl()` commands had to swap those themselves. qnot forwards messages as raw bytes and requires the same byte order and word size on all nodes. In the tests, x86_64 and aarch64le nodes, which have the same byte order, worked together.
+
+### 5.6 Transport and links
 
 qnot uses IP only: UDP multicast for discovery and one TCP connection per pair of nodes for messages. The transport is a loadable module with a small interface, so a transport directly over Ethernet is possible, but it does not exist. Several links between two nodes, and the QoS policies of Qnet (`loadbalance`, `preferred`, `exclusive`), are not provided.
 
-### 5.6 Users and security
+### 5.7 Users and security
 
 Neither system encrypts or authenticates. The remote `qnotd` compares the uid and gid of the program with the owner and mode of the file before it opens a path, and ignores supplementary groups, ACLs and security policies. As `qnotd` runs as root, servers on the remote node see root as the client. A server that checks the credentials of each message, rather than at open, does not see the uid of the program. There is no mapping of user IDs. Both systems are suitable only for a trusted network.
 
@@ -112,11 +119,13 @@ The tests ran on QEMU nodes on one computer, connected through a QEMU multicast 
 
 On aarch64le nodes, which QEMU emulates, calls take 2 to 4 ms.
 
+The paths of the two systems differ. Qnet moved data between user buffers and network card buffers inside the kernel, without copies of the payload and without context switches. qnot passes each message through the daemons of both nodes and through TCP. No comparison with Qnet on the same hardware was made.
+
 A ten-minute test on five nodes interrupted nodes 89 times, by stopping them or by cutting their link, up to three at a time, while every node copied a 1 MiB file around all nodes it saw. Of 12 560 copies none was corrupted, and copies that were interrupted ended with an error. No call remained blocked, and no thread or file descriptor was leaked.
 
 ## 7. Conclusion
 
-qnot provides the part of Qnet that is reached through `/net`: files, devices, `devctl()`, `select()` and `poll()`, with the same commands and without changes to programs. The part of Qnet that depended on node descriptors in the kernel, connections to arbitrary channels, is not possible on QNX 8 in user space. Process creation, message queues, several links and name resolution beyond multicast are possible in principle and are not implemented.
+qnot provides the part of Qnet that is reached through `/net`: files, devices, `devctl()`, `select()` and `poll()`, with the same commands and without changes to programs. The part of Qnet that depended on node descriptors in the kernel, connections to arbitrary channels, is not possible on QNX 8 in user space. Process creation, several links and name resolution beyond multicast are possible in principle and are not implemented.
 
 ## 8. References
 
@@ -124,6 +133,7 @@ qnot provides the part of Qnet that is reached through `/net`: files, devices, `
 - QNX SDP 8.0, Component Discontinuation and Deprecation Notice, Networking: [qnx.com](https://www.qnx.com/developers/docs/relnotes8.0/com.qnx.doc.discontinuation_notice/topic/networking.html)
 - QNX 7.1, `lsm-qnet.so`: [qnx.com](https://www.qnx.com/developers/docs/7.1/com.qnx.doc.neutrino.utilities/topic/l/lsm-qnet.so.html)
 - QNX 7.1, Quality of Service and multiple paths: [qnx.com](https://www.qnx.com/developers/docs/7.1/com.qnx.doc.neutrino.prog/topic/qnet_QOSANDMULTIPATHS.html)
+- QNX 6.4.1, Advanced Qnet topics: [qnx.com](https://developers.qnx.com/developers/docs/6.4.1/neutrino/prog/adv_qnet_topics.html)
 - QNX 7.1, `gns`: [qnx.com](https://www.qnx.com/developers/docs/7.1/com.qnx.doc.neutrino.utilities/topic/g/gns.html)
 - QNX 8.0, `ionotify()`: [qnx.com](https://www.qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.lib_ref/topic/i/ionotify.html)
 
