@@ -12,7 +12,7 @@ keywords: qnx hardware in the loop, qnx simulation resource manager, qnx 8 hil, 
 
 ## 1. Scope
 
-This article describes how [qnot](https://github.com/gvergine/qnot) could be used to connect a QNX 8 application to simulated devices, or to real devices on another node, without changing the application. It is a proposal. None of the setups described here has been built or measured yet; the only measured figures come from the qnot acceptance tests on QEMU nodes, described in [the comparison with Qnet](/articles/qnot-and-qnet-functional-comparison).
+This article describes how [qnot](https://github.com/gvergine/qnot) could be used to connect a QNX 8 application to simulated devices, or to real devices on another node, without changing the application. It is a proposal, based on qnot 0.3.1. None of the setups described here has been built or measured yet; the only measured figures come from the qnot acceptance tests on QEMU nodes, described in [the comparison with Qnet](/articles/qnot-and-qnet-functional-comparison).
 
 ## 2. Principle
 
@@ -73,7 +73,7 @@ The simulated resource manager has to reproduce the interface of the real one:
 
 Time sets the main limit of this approach.
 
-Each message to a remote device costs a round trip over the network. In the qnot tests on QEMU nodes, a `pread()` on another node took about 0.13 ms. On physical Ethernet the figure has not been measured; it will depend on the network and will vary from call to call. An application that reads its devices at 10 to 100 Hz, as state machines, diagnostics and supervisory functions typically do, can tolerate such a delay. A control loop at 1 kHz or faster cannot.
+Each message to a remote device costs a round trip over the network. In the qnot tests on QEMU nodes, a `devctl()` without data on another node took 0.10 ms in half of the calls and up to 0.13 ms in 99 % of them, against 0.004 ms locally. The worst cases depend on what else the nodes do. When the calling node moved 1 MiB blocks at the same time, 99 % of the calls took up to 14 ms, because all messages from one node to another share one TCP connection and a short message waits behind a long one. A simulation node that streams bulk data and serves short requests to the same target would show this effect. On physical Ethernet the figures have not been measured. An application that reads its devices at 10 to 100 Hz, as state machines, diagnostics and supervisory functions typically do, can tolerate such a delay. A control loop at 1 kHz or faster cannot.
 
 The simulation has to run in real time, because the clock of the target is real. A simulation cannot be paused, slowed down or run faster than real time, as is possible in a purely virtual setup. Timestamps carried in messages, such as values of `ClockCycles()`, belong to the node that produced them.
 

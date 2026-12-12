@@ -153,11 +153,25 @@ for n in /net/*; do
 done
 ```
 
-The images use secure procfs, so other processes' entries are visible to root only.
+The images use secure procfs, so other processes' entries are visible to root only. A process number read from `/net/node2/proc/` belongs to node2: `kill()` with that number acts on a process of the local node.
+
+## Programs on other nodes
+
+`qnot-on` starts a program of another node, as `on -f` did in QNX 7.1:
+
+```sh
+qnot-on node2 pidin
+qnot-on node2 cat /etc/hosts | grep node1
+qnot-on -d /tmp node2 ksh
+```
+
+The program is found through `PATH` on the other node and gets the arguments, the environment, the uid and the gid of `qnot-on`. It starts in the directory with the same path, or in the one given with `-d`. Its standard input, output and error are those of `qnot-on`, so pipes and redirections work as with a local program. Ctrl-C ends it, and `qnot-on` returns its exit status, or 255 if the other node is lost. The program has no controlling terminal, so a shell started this way has no job control.
 
 ## When a node goes away
 
 Stop node3 by closing its QEMU window. Within three seconds node3 disappears from `/net` on the other nodes. A call that was waiting for node3 fails with `EHOSTDOWN` ("Host is down"), and so does every later call on a file that was open on node3, also after node3 returns. Files have to be opened again.
+
+`EHOSTDOWN` does not tell whether node3 executed the call before the link was lost. A `write()` may have reached the file or not. qnot never executes a call twice, so a program that repeats a failed write can check first, for example with the file size.
 
 Start node3 again. It appears in `/net` within about one second of `qnotd` starting on it.
 
@@ -188,7 +202,7 @@ An image needs two files from the qnot installation, the daemon and the transpor
 
 The startup script does not search `/usr/sbin`, hence the full path. If `qnotd` is started from an interactive shell in the background, another node cannot read the terminal of that shell: the read fails with `EIO`. With `qnotd` started from the startup script, the read works.
 
-The main options are `-n` for a node name other than the host name and `-o` for the options of the transport: `if=` for the interface, `group=` and `port=` for the multicast group and UDP port of the announcements (default 239.255.42.1, port 7790), and `tport=` for the TCP port of the messages (default 7791, equal on all nodes). The README of the repository lists all options. `tests/lab/buildfiles/` contains a complete image for each architecture.
+The main options are `-n` for a node name other than the host name and `-o` for the options of the transport: `if=` for the interface, `group=` and `port=` for the multicast group and UDP port of the announcements (default 239.255.42.1, port 7790), and `tport=` for the TCP port of the messages (default 7791, equal on all nodes). The README of the repository lists all options, and `use qnotd`, `use qnot-tcp.so` and `use qnot-on` print them on the target. `tests/lab/buildfiles/` contains a complete image for each architecture.
 
 ## When /net stays empty
 
@@ -202,7 +216,7 @@ If `ls /net` shows only the node itself:
 
 ## What does not work
 
-Running a program from `/net` (it needs `mmap()`), inotify on remote files, connections to processes by process and channel ID, message queues, semaphores and sockets of other nodes, and the start of processes on other nodes. One read or write transfers at most 1 MiB at a time. The [comparison with Qnet](/articles/qnot-and-qnet-functional-comparison) explains these limits.
+Running a program from `/net` (it needs `mmap()`), inotify on remote files, record locks with `fcntl()` and `lockf()` (they fail with `ENOLCK`; `flock()` works), job control on a terminal of another node, connections to processes by process and channel ID, signals to processes of other nodes, and message queues, semaphores and sockets of other nodes. One read or write transfers at most 1 MiB at a time. The [comparison with Qnet](/articles/qnot-and-qnet-functional-comparison) explains these limits.
 
 ## Availability
 
