@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 :root {
-  --paper: #f8f6f1;
+  --paper: #eef4f9;
   --ink: #1c1f24;
   --muted: #6a6e75;
-  --rule: #dcd8cf;
+  --rule: #d2dde7;
   --link: #0e7490;
   --mark: #f59e0b;
-  --code-bg: #efece4;
+  --code-bg: #e1eaf2;
   --serif: "Newsreader", Georgia, "Times New Roman", serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
@@ -35,7 +35,7 @@ body {
   color: var(--ink);
   font-family: var(--serif);
   font-optical-sizing: auto;
-  line-height: 1.55;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -215,7 +215,7 @@ code {
 pre, .highlight pre {
   font-family: var(--mono);
   font-size: 0.74rem;
-  line-height: 1.6;
+  line-height: 1.45;
   background: var(--code-bg);
   border-left: 3px solid var(--mark);
   padding: 0.9rem 1rem;

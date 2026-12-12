@@ -10,8 +10,27 @@ description: Development and diagnostic tools for QNX SDP 8.0, with technical no
 
   <p>All projects are licensed under Apache-2.0. Components that run on QNX are distributed as source only, since binaries built with the SDP cannot be redistributed; they are built with the user's own SDP installation.</p>
 
+  <h2>Articles</h2>
+  <ul class="writing">
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/qnot-and-qnet-functional-comparison' | relative_url }}">qnot and Qnet: a functional comparison on QNX 8</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/using-qnot' | relative_url }}">Using qnot: files, devices and processes of other QNX 8 nodes</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">Periscope: tracing file opens on QNX 8 with a preloaded library</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">fs-9p: a virtio-9p file system for QNX 8 guests on QEMU</a></li>
+    <li><span class="when">Dec 2026</span><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">ifsx: extraction and repacking of QNX IFS images</a></li>
+    <li><span class="when">Feb 2026</span><a href="{{ '/articles/qnx-directory-deployment-article' | relative_url }}">Directory deployments in QNX buildfiles: effects and alternatives</a></li>
+  </ul>
+
+
   <h2>Tools</h2>
   <ul class="work">
+    <li>
+      <span class="when">Dec 2026</span>
+      <div>
+        <h3><a href="https://github.com/gvergine/qnot">qnot</a></h3>
+        <p>Access to the files and devices of other QNX 8 nodes under <code>/net/&lt;node&gt;/</code>, as Qnet provided in QNX 7.1. User-space resource manager and daemon, discovery over UDP multicast, messages over TCP.</p>
+        <p class="links"><a href="https://github.com/gvergine/qnot">repo</a><a href="{{ '/articles/using-qnot' | relative_url }}">usage</a><a href="{{ '/articles/qnot-and-qnet-functional-comparison' | relative_url }}">comparison with Qnet</a></p>
+      </div>
+    </li>
     <li>
       <span class="when">Dec 2026</span>
       <div>
@@ -44,14 +63,6 @@ description: Development and diagnostic tools for QNX SDP 8.0, with technical no
         <p class="links"><a href="https://github.com/gvergine/qnx-buildfile-lang">repo</a><a href="{{ '/qnx-buildfile-lang/' | relative_url }}">documentation</a></p>
       </div>
     </li>
-  </ul>
-
-  <h2>Notes</h2>
-  <ul class="writing">
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/periscope-tracing-open-on-qnx' | relative_url }}">Periscope: tracing file opens on QNX 8 with a preloaded library</a></li>
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/fs-9p-host-folder-in-qnx-guest' | relative_url }}">fs-9p: a virtio-9p file system for QNX 8 guests on QEMU</a></li>
-    <li><span class="when">Dec 2026</span><a href="{{ '/articles/ifsx-open-up-a-qnx-ifs' | relative_url }}">ifsx: extraction and repacking of QNX IFS images</a></li>
-    <li><span class="when">Feb 2026</span><a href="{{ '/articles/qnx-directory-deployment-article' | relative_url }}">Directory deployments in QNX buildfiles: effects and alternatives</a></li>
   </ul>
 
   <p class="aside">QNX is a trademark of BlackBerry Limited. These projects are independent and not affiliated with or endorsed by BlackBerry or QNX.</p>

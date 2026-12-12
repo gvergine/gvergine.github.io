@@ -1,0 +1,194 @@
+---
+layout: post
+title: "Using qnot: files, devices and processes of other QNX 8 nodes"
+description: "A walk through qnot on five QEMU nodes: setting up the nodes, reading and copying files, using remote devices, losing a node, and adding qnot to an image."
+date: 2026-12-12
+author: Giovanni Vergine
+tags: [qnx, qnot, qnet, qemu, networking]
+keywords: qnot tutorial, qnx 8 /net, qnx remote file access, qnx 8 qnet alternative, qnx qemu network
+---
+
+# Using qnot: files, devices and processes of other QNX 8 nodes
+
+qnot makes the files and devices of other QNX 8 nodes available under `/net/<node>/`. This article goes through its use step by step on five virtual nodes, from the first `ls /net` to the loss of a node, and ends with what is needed to add qnot to an existing image. The functions that qnot does not provide, compared with Qnet, are described in [a separate article](/articles/qnot-and-qnet-functional-comparison).
+
+## What is needed
+
+- QNX SDP 8.0 and CMake 3.21 or later, to build qnot and the image.
+- QEMU, and KVM for x86_64 nodes. Each node needs 1 GB of memory, so five nodes need 5 GB.
+- Python 3, only for the automated tests.
+
+All nodes of one network must have the same byte order and word size, and the same version of qnot.
+
+## Five nodes on one computer
+
+qnot contains a test image and a script that starts nodes in QEMU. Build qnot, install it into the source tree, and make the image:
+
+```sh
+source ~/qnx800/qnxsdp-env.sh
+cmake --preset qnx-x86_64
+cmake --build build/qnx-x86_64
+cmake --install build/qnx-x86_64
+mkifs -r install tests/lab/buildfiles/x86_64.ifs.build install/x86_64.ifs
+```
+
+Start five nodes, each in its own terminal:
+
+```sh
+tests/lab/run_x86.sh 1 install/x86_64.ifs
+tests/lab/run_x86.sh 2 install/x86_64.ifs
+...
+tests/lab/run_x86.sh 5 install/x86_64.ifs
+```
+
+The number selects the node name and the address: node 1 is `node1` with 10.0.0.1, node 2 is `node2` with 10.0.0.2, and so on. All nodes share one virtual network segment, and each terminal shows the serial console of one node. The image starts `qnotd` at the end of its startup script.
+
+## The first look
+
+On node1:
+
+```
+# ls /net
+node1  node2  node3  node4  node5
+```
+
+Each node announces itself once per second, and the list fills within about one second of the start of a node. `node1` is the node itself; a path below `/net/node1/` leads to the local path.
+
+Each entry is the root of that node: `ls /net/node2` lists the root directory of node2.
+
+## Files
+
+Remote files are used with the same commands as local ones:
+
+```sh
+cat /net/node2/etc/hosts
+ls -l /net/node3/tmp
+cd /net/node2/tmp
+```
+
+A copy between two other nodes passes through the node that runs the command. The following command, run on node1, reads from node2 and writes to node4:
+
+```sh
+cp /net/node2/tmp/big /net/node4/tmp/big
+```
+
+Names can be created, changed and removed on other nodes:
+
+```sh
+mkdir /net/node2/tmp/work
+ln -s /tmp/work /net/node2/tmp/latest
+mv /net/node2/tmp/work /net/node2/tmp/done
+rm -r /net/node2/tmp/done
+```
+
+A rename within one node is a rename on that node. A rename from one node to another fails with `EXDEV`, as between two file systems, and `mv` then copies and removes the file.
+
+Owners, modes and times are those of the remote node. On aarch64le QEMU nodes, which have no clock source, times start in 1970, also as seen from other nodes.
+
+## Devices
+
+A device path on another node is the device of that node. The following command writes a line to the serial console of node2, where it appears in the terminal of node2:
+
+```sh
+echo "hello from node1" > /net/node2/dev/ser1
+```
+
+`devctl()` commands are forwarded unchanged, so a program on node1 can read the terminal settings of `/net/node2/dev/ser1` with `tcgetattr()` as if the port were local.
+
+A read waits on the remote node as it would locally. Create a FIFO on node2 and read it from node1:
+
+```sh
+# on node1
+mkfifo /net/node2/tmp/pipe
+cat /net/node2/tmp/pipe
+```
+
+```sh
+# on node2
+echo "data for node1" > /tmp/pipe
+```
+
+`cat` on node1 prints the line. A signal ends such a wait; Ctrl-C on node1 interrupts the read on node2.
+
+## Waiting on several nodes
+
+`select()`, `poll()` and `ionotify()` work on remote files, and one call can wait for files on several nodes and local files together. Programs need no change for this.
+
+`tail -F /net/node2/tmp/log` follows a file on another node: toybox `tail -F` reads the file again at intervals, and new lines appear within about one second. `tail -f` does not work on remote files, because toybox uses inotify for it, and inotify only sees changes on the local node.
+
+## Processes of other nodes
+
+`/proc` of another node is a path like any other. The command line of a process on node2:
+
+```sh
+cat /net/node2/proc/8/cmdline
+```
+
+A short loop lists the processes of all nodes, with the node name in the first column:
+
+```sh
+for n in /net/*; do
+  for p in $n/proc/[0-9]*; do
+    echo "${n##*/} ${p##*/} $(tr '\0' ' ' < $p/cmdline)"
+  done
+done
+```
+
+The images use secure procfs, so other processes' entries are visible to root only.
+
+## When a node goes away
+
+Stop node3 by closing its QEMU window. Within three seconds node3 disappears from `/net` on the other nodes. A call that was waiting for node3 fails with `EHOSTDOWN` ("Host is down"), and so does every later call on a file that was open on node3, also after node3 returns. Files have to be opened again.
+
+Start node3 again. It appears in `/net` within about one second of `qnotd` starting on it.
+
+One effect concerns `cp`. The `cp` of toybox, which the images contain, treats a read error as the end of the file and exits with status 0. If the source node is lost during a copy, `cp` leaves a shortened file and reports no error, although `qnotd` returned `EHOSTDOWN` to it. A copy over the network should be checked, for example by comparing sizes or checksums.
+
+## Users and root
+
+The remote `qnotd` compares the uid and gid of the program with the owner and mode of the file before it opens it. A user with uid 100 on node1 can read a file on node2 if uid 100, or the file's group or everyone, may read it on node2. Supplementary groups, ACLs and security policies are not taken into account, and uids are not mapped: root on one node is root on every node.
+
+`qnotd` runs as root, and the servers on the remote node see root as the client. The check described above is made by `qnotd` before the open. A server that checks the credentials of individual messages sees root, not the uid of the program.
+
+qnot has no authentication and no encryption. Any computer on the network segment that runs `qnotd` has the same access. qnot is therefore only for trusted networks, such as a test bench or a closed lab.
+
+## Adding qnot to an image
+
+An image needs two files from the qnot installation, the daemon and the transport module:
+
+```
+[perms=0755] /usr/sbin/qnotd=qnotd
+/lib/dll/qnot-tcp.so=qnot-tcp.so
+```
+
+`io-sock` must be running, and the network interface must have an IPv4 address and a unique host name before `qnotd` starts, because the host name becomes the node name. Start `qnotd` from the startup script, with its full path, after the network is configured:
+
+```
+/usr/sbin/qnotd -o if=vtnet0 &
+```
+
+The startup script does not search `/usr/sbin`, hence the full path. A `qnotd` started from an interactive shell in the background can stop when another node reads the terminal of that shell; started from the startup script, it does not have this problem.
+
+The main options are `-n` for a node name other than the host name and `-o` for the options of the transport: `if=` for the interface, `group=` and `port=` for the multicast group and UDP port of the announcements (default 239.255.42.1, port 7790), and `tport=` for the TCP port of the messages (default 7791, equal on all nodes). The README of the repository lists all options. `tests/lab/buildfiles/` contains a complete image for each architecture.
+
+## When /net stays empty
+
+If `ls /net` shows only the node itself:
+
+1. Check the interface. Without `if=`, `qnot-tcp` takes the first interface with an IPv4 address other than loopback, which is not always the intended one.
+2. Check that all nodes use the same multicast group and ports.
+3. Check that the network between the nodes passes multicast. Some switches and virtual networks do not.
+4. Check that the node names differ. Each node needs a unique name, taken from the host name unless `-n` is given.
+5. Run `qnotd -v` to see announcements and connections in the system log.
+
+## What does not work
+
+Running a program from `/net` (it needs `mmap()`), inotify on remote files, connections to processes by process and channel ID, message queues, semaphores and sockets of other nodes, and the start of processes on other nodes. One read or write transfers at most 1 MiB at a time. The [comparison with Qnet](/articles/qnot-and-qnet-functional-comparison) explains these limits.
+
+## Availability
+
+Source: [gvergine/qnot](https://github.com/gvergine/qnot), Apache-2.0. Building requires the QNX SDP, so the repository contains source only.
+
+---
+
+*Giovanni Vergine is a PM working on automotive embedded systems.*
