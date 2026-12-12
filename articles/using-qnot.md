@@ -14,6 +14,8 @@ qnot makes the files and devices of other QNX 8 nodes available under `/net/<nod
 
 ![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
 
+The recording shows the consoles of four QEMU nodes. The script [`snowball.sh`](https://github.com/gvergine/qnot/blob/v0.1.0/tests/qnx/snowball.sh) runs on node1 only. It moves the file `/tmp/snowball` from node to node, adds 1 MiB on each, and draws the ball on `/net/<node>/dev/ser1`.
+
 ## What is needed
 
 - QNX SDP 8.0 and CMake 3.21 or later, to build qnot and the image.
