@@ -94,7 +94,7 @@ inotify does not work on remote files. On QNX 8 a file system sends its change e
 
 ### 5.5 Byte order
 
-From QNX 6.4.1, Qnet supported limited communication between nodes of different byte order. A server declared support with `RESMGR_FLAG_CROSS_ENDIAN`, libc swapped the standard messages, and servers with their own `devctl()` commands had to swap those themselves. qnot forwards messages as raw bytes and requires the same byte order and word size on all nodes. In the tests, x86_64 and aarch64le nodes, which have the same byte order, worked together.
+In QNX 6.4.1, according to its documentation, Qnet supported limited communication between nodes of different byte order. A server declared support with `RESMGR_FLAG_CROSS_ENDIAN`, libc swapped the standard messages, and servers with their own `devctl()` commands had to swap those themselves. qnot forwards messages as raw bytes and requires the same byte order and word size on all nodes. In the tests, x86_64 and aarch64le nodes, which have the same byte order, worked together.
 
 ### 5.6 Transport and links
 
