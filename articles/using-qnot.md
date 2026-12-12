@@ -26,7 +26,7 @@ All nodes of one network must have the same byte order and word size, and the sa
 
 ## Five nodes on one computer
 
-qnot contains a test image and a script that starts nodes in QEMU. The commands in this article need the image of qnot 0.1.1 or later. Build qnot, install it into the source tree, and make the image:
+qnot contains a test image and a script that starts nodes in QEMU. The commands in this article need the image of qnot 0.3.1 or later. Build qnot, install it into the source tree, and make the image:
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
@@ -171,7 +171,7 @@ The program is found through `PATH` on the other node and gets the arguments, th
 
 Stop node3 by closing its QEMU window. Within three seconds node3 disappears from `/net` on the other nodes. A call that was waiting for node3 fails with `EHOSTDOWN` ("Host is down"), and so does every later call on a file that was open on node3, also after node3 returns. Files have to be opened again.
 
-`EHOSTDOWN` does not tell whether node3 executed the call before the link was lost. A `write()` may have reached the file or not. qnot never executes a call twice, so a program that repeats a failed write can check first, for example with the file size.
+`EHOSTDOWN` does not tell whether node3 executed the call before the link was lost. A `write()` may have reached the file or not. qnot never executes a call twice, so a program can check before it repeats a failed write, for example with the file size. It should check after node3 is back in `/net`: if the link returns quickly, node3 can still execute the call shortly after the error.
 
 Start node3 again. It appears in `/net` within about one second of `qnotd` starting on it.
 
@@ -187,11 +187,12 @@ qnot has no authentication and no encryption. Any computer on the network segmen
 
 ## Adding qnot to an image
 
-An image needs two files from the qnot installation, the daemon and the transport module:
+An image needs two files from the qnot installation, the daemon and the transport module. `qnot-on` is a third file, needed only on nodes from which programs are started on other nodes:
 
 ```
 [perms=0755] /usr/sbin/qnotd=qnotd
 /lib/dll/qnot-tcp.so=qnot-tcp.so
+[perms=0755] /usr/bin/qnot-on=qnot-on
 ```
 
 `io-sock` must be running, and the network interface must have an IPv4 address and a unique host name before `qnotd` starts, because the host name becomes the node name. Start `qnotd` from the startup script, with its full path, after the network is configured:
@@ -216,7 +217,7 @@ If `ls /net` shows only the node itself:
 
 ## What does not work
 
-Running a program from `/net` (it needs `mmap()`), inotify on remote files, record locks with `fcntl()` and `lockf()` (they fail with `ENOLCK`; `flock()` works), job control on a terminal of another node, connections to processes by process and channel ID, signals to processes of other nodes, and message queues, semaphores and sockets of other nodes. One read or write transfers at most 1 MiB at a time. The [comparison with Qnet](/articles/qnot-and-qnet-functional-comparison) explains these limits.
+Running a program from `/net` (it needs `mmap()`), inotify on remote files, record locks with `fcntl()` and `lockf()` (they fail with `ENOLCK`; `flock()` works), job control on a terminal of another node, connections to processes by process and channel ID, `kill()` on processes of other nodes (`qnot-on node2 kill <pid>` runs `kill` there instead), and message queues, semaphores and sockets of other nodes. One read or write transfers at most 1 MiB at a time. The [comparison with Qnet](/articles/qnot-and-qnet-functional-comparison) explains these limits.
 
 ## Availability
 

@@ -56,7 +56,7 @@ Anything that starts from a path therefore works. Anything that starts from a pr
 | `ConnectAttach()` to any channel of another node | Yes | No |
 | Services found with `name_open()` | Global namespace with `gns` | Only by path, `/net/node2/dev/name/local/...` |
 | Process creation on another node | Yes | Yes, with `qnot-on`, without job control |
-| Signals to processes of another node | Yes | Only to a program started by `qnot-on` |
+| Signals to processes of another node | Yes | Through `qnot-on` |
 | Process information of another node | Yes | Yes, through `/net/<node>/proc` |
 | Record locks with `fcntl()` and `lockf()` | Not compared | No (`ENOLCK`); `flock()` works |
 | Message queues on other nodes | Partial: `mqueue` yes, `mq` no | No |
@@ -82,7 +82,7 @@ This is the largest difference, and qnot cannot close it. Without a node descrip
 
 Qnet could start processes on another node and deliver signals to them. qnot has `qnot-on`, which starts a program of another node, as `on -f` did in QNX 7.1: `qnot-on node2 pidin`. The program gets the arguments, environment, uid and gid of `qnot-on`, and uses its standard input, output and error through `/net`. `qnot-on` passes signals on and returns the exit status. The program has no controlling terminal, so a shell started this way works without job control.
 
-Other signals cannot cross nodes. A process number read from `/net/node2/proc/` belongs to node2, and `kill()` with that number acts on a local process. Process information is available, because `/proc` is a path: the entries under `/net/node2/proc/` can be read like those of the local `/proc`. The `-n` option of `pidin` is not present in QNX 8; `qnot-on node2 pidin` gives the same result.
+`kill()` cannot reach another node. A process number read from `/net/node2/proc/` belongs to node2, and `kill()` with that number acts on a local process. `qnot-on node2 kill <pid>` runs the command `kill` on node2 with the uid of the caller, and so reaches processes that `qnot-on` did not start. Process information is available, because `/proc` is a path: the entries under `/net/node2/proc/` can be read like those of the local `/proc`. The `-n` option of `pidin` is not present in QNX 8; `qnot-on node2 pidin` gives the same result.
 
 ### 5.3 Events of select(), poll() and ionotify()
 
@@ -100,7 +100,7 @@ In QNX 6.4.1, according to its documentation, Qnet supported limited communicati
 
 ### 5.6 Transport and links
 
-qnot uses IP only: UDP multicast for discovery and one TCP connection per pair of nodes for messages. The transport is a loadable module with a small interface, so a transport directly over Ethernet is possible, but it does not exist. Several links between two nodes, and the QoS policies of Qnet (`loadbalance`, `preferred`, `exclusive`), are not provided.
+qnot uses IP only: UDP multicast for discovery and one TCP connection in each direction between two nodes for messages. The transport is a loadable module with a small interface, so a transport directly over Ethernet is possible, but it does not exist. Several links between two nodes, and the QoS policies of Qnet (`loadbalance`, `preferred`, `exclusive`), are not provided.
 
 ### 5.7 Users and security
 
@@ -110,7 +110,7 @@ Neither system encrypts or authenticates. The remote `qnotd` compares the uid an
 
 The tests ran on QEMU nodes on one computer, connected through a QEMU multicast socket. The figures describe the overhead of qnot over a virtual network and do not predict the performance on physical Ethernet.
 
-The test `latency` measures 5000 `devctl()` calls without data on x86_64 nodes with KVM. Times in milliseconds:
+The test `latency` measures 5000 `devctl()` calls without data on x86_64 nodes with KVM. It limits the TCP windows to 32 KiB, because the virtual network of QEMU drops packets with larger ones. Times in milliseconds:
 
 | Case | 50 % | 99 % | 99.9 % | Longest |
 | --- | --- | --- | --- | --- |
@@ -125,10 +125,10 @@ The last row shows a property of the TCP transport: all messages from one node t
 | Operation | Time |
 | --- | --- |
 | 32 MiB from node2 to node4, copied by node1 | 1.2 s |
-| A new node lists all other nodes | within 0.84 s |
+| A new node lists all other nodes | within 1 s |
 | A lost node is noticed | within 3.1 s |
 
-On aarch64le nodes, which QEMU emulates, calls take 2 to 4 ms.
+On aarch64le nodes, which QEMU emulates, half of the calls take up to 1.3 ms, and 99 % up to 1.7 ms.
 
 The paths of the two systems differ. Qnet moved data between user buffers and network card buffers inside the kernel, without copies of the payload and without context switches. qnot passes each message through the daemons of both nodes and through TCP. No comparison with Qnet on the same hardware was made.
 
@@ -138,7 +138,7 @@ A call that is in progress when the link is lost fails with `EHOSTDOWN`, and the
 
 ## 7. Conclusion
 
-qnot provides the part of Qnet that is reached through `/net`: files, devices, `devctl()`, `select()` and `poll()`, with the same commands and without changes to programs. The part of Qnet that depended on node descriptors in the kernel, connections to arbitrary channels, is not possible on QNX 8 in user space. Process creation exists in a simpler form with `qnot-on`. Signals to arbitrary remote processes, several links and name resolution beyond multicast are possible in principle and are not implemented.
+qnot provides the part of Qnet that is reached through `/net`: files, devices, `devctl()`, `select()` and `poll()`, with the same commands and without changes to programs. The part of Qnet that depended on node descriptors in the kernel, connections to arbitrary channels, is not possible on QNX 8 in user space. Process creation exists in a simpler form with `qnot-on`. A remote `kill()`, several links and name resolution beyond multicast are possible in principle and are not implemented.
 
 ## 8. References
 
