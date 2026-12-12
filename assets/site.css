@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 :root {
-  --paper: #eef4f9;
+  --paper: #e7f0f8;
   --ink: #1c1f24;
   --muted: #6a6e75;
-  --rule: #d2dde7;
+  --rule: #cbd8e4;
   --link: #0e7490;
   --mark: #f59e0b;
-  --code-bg: #e1eaf2;
+  --code-bg: #dbe6f0;
   --serif: "Newsreader", Georgia, "Times New Roman", serif;
   --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
