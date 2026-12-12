@@ -14,7 +14,7 @@ qnot makes the files and devices of other QNX 8 nodes available under `/net/<nod
 
 ![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
 
-The recording shows the consoles of four QEMU nodes. The script [`snowball.sh`](https://github.com/gvergine/qnot/blob/v0.1.0/tests/qnx/snowball.sh) runs on node1 only. It moves the file `/tmp/snowball` from node to node, adds 1 MiB on each, and draws the ball on `/net/<node>/dev/ser1`.
+The recording shows the consoles of four QEMU nodes. The script [`snowball.sh`](https://github.com/gvergine/qnot/blob/v0.1.1/tests/qnx/snowball.sh) runs on node1 only. It moves the file `/tmp/snowball` from node to node, adds 1 MiB on each, and draws the ball on `/net/<node>/dev/ser1`.
 
 ## What is needed
 
@@ -26,7 +26,7 @@ All nodes of one network must have the same byte order and word size, and the sa
 
 ## Five nodes on one computer
 
-qnot contains a test image and a script that starts nodes in QEMU. Build qnot, install it into the source tree, and make the image:
+qnot contains a test image and a script that starts nodes in QEMU. The commands in this article need the image of qnot 0.1.1 or later. Build qnot, install it into the source tree, and make the image:
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
@@ -36,16 +36,30 @@ cmake --install build/qnx-x86_64
 mkifs -r install tests/lab/buildfiles/x86_64.ifs.build install/x86_64.ifs
 ```
 
+Some examples below create directories, links and FIFOs. `/tmp` in the test image is shared memory and holds only plain files, so node2 gets a small disk:
+
+```sh
+echo '[num_sectors=65536]' > data.build
+mkqnx6fsimg data.build node2.qnx6
+```
+
 Start five nodes, each in its own terminal:
 
 ```sh
 tests/lab/run_x86.sh 1 install/x86_64.ifs
-tests/lab/run_x86.sh 2 install/x86_64.ifs
+tests/lab/run_x86.sh 2 install/x86_64.ifs node2.qnx6
 ...
 tests/lab/run_x86.sh 5 install/x86_64.ifs
 ```
 
 The number selects the node name and the address: node 1 is `node1` with 10.0.0.1, node 2 is `node2` with 10.0.0.2, and so on. All nodes share one virtual network segment, and each terminal shows the serial console of one node. The image starts `qnotd` at the end of its startup script.
+
+The image mounts the disk read-only on `/config`. On node2, mount it again with write access on `/data`:
+
+```sh
+umount /config
+mount -t qnx6 /dev/hd0 /data
+```
 
 ## The first look
 
@@ -66,23 +80,24 @@ Remote files are used with the same commands as local ones:
 
 ```sh
 cat /net/node2/etc/hosts
-ls -l /net/node3/tmp
+ls -l /net/node3/tmp/
 cd /net/node2/tmp
 ```
 
-A copy between two other nodes passes through the node that runs the command. The following command, run on node1, reads from node2 and writes to node4:
+A copy between two other nodes passes through the node that runs the command. The following commands, run on node1, create a file on node2 and copy it to node4:
 
 ```sh
+dd if=/dev/urandom of=/net/node2/tmp/big bs=1048576 count=2
 cp /net/node2/tmp/big /net/node4/tmp/big
 ```
 
 Names can be created, changed and removed on other nodes:
 
 ```sh
-mkdir /net/node2/tmp/work
-ln -s /tmp/work /net/node2/tmp/latest
-mv /net/node2/tmp/work /net/node2/tmp/done
-rm -r /net/node2/tmp/done
+mkdir /net/node2/data/work
+ln -s done /net/node2/data/latest
+mv /net/node2/data/work /net/node2/data/done
+rm -r /net/node2/data/done /net/node2/data/latest
 ```
 
 A rename within one node is a rename on that node. A rename from one node to another fails with `EXDEV`, as between two file systems, and `mv` then copies and removes the file.
@@ -103,13 +118,13 @@ A read waits on the remote node as it would locally. Create a FIFO on node2 and 
 
 ```sh
 # on node1
-mkfifo /net/node2/tmp/pipe
-cat /net/node2/tmp/pipe
+mkfifo /net/node2/data/pipe
+cat /net/node2/data/pipe
 ```
 
 ```sh
 # on node2
-echo "data for node1" > /tmp/pipe
+echo "data for node1" > /data/pipe
 ```
 
 `cat` on node1 prints the line. A signal ends such a wait; Ctrl-C on node1 interrupts the read on node2.
@@ -125,7 +140,7 @@ echo "data for node1" > /tmp/pipe
 `/proc` of another node is a path like any other. The command line of a process on node2:
 
 ```sh
-cat /net/node2/proc/8/cmdline
+cat /net/node2/proc/1/cmdline
 ```
 
 A short loop lists the processes of all nodes, with the node name in the first column:
@@ -171,7 +186,7 @@ An image needs two files from the qnot installation, the daemon and the transpor
 /usr/sbin/qnotd -o if=vtnet0 &
 ```
 
-The startup script does not search `/usr/sbin`, hence the full path. A `qnotd` started from an interactive shell in the background can stop when another node reads the terminal of that shell; started from the startup script, it does not have this problem.
+The startup script does not search `/usr/sbin`, hence the full path. If `qnotd` is started from an interactive shell in the background, another node cannot read the terminal of that shell: the read fails with `EIO`. With `qnotd` started from the startup script, the read works.
 
 The main options are `-n` for a node name other than the host name and `-o` for the options of the transport: `if=` for the interface, `group=` and `port=` for the multicast group and UDP port of the announcements (default 239.255.42.1, port 7790), and `tport=` for the TCP port of the messages (default 7791, equal on all nodes). The README of the repository lists all options. `tests/lab/buildfiles/` contains a complete image for each architecture.
 
@@ -183,7 +198,7 @@ If `ls /net` shows only the node itself:
 2. Check that all nodes use the same multicast group and ports.
 3. Check that the network between the nodes passes multicast. Some switches and virtual networks do not.
 4. Check that the node names differ. Each node needs a unique name, taken from the host name unless `-n` is given.
-5. Run `qnotd -v` to see announcements and connections in the system log.
+5. Read the messages of `qnotd`. It reports each node that it finds or loses on its standard error, which is the console in the test image. The option `-v` adds details, such as announcements that could not be sent.
 
 ## What does not work
 
