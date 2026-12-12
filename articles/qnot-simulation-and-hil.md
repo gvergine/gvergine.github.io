@@ -54,7 +54,11 @@ At the device level, the simulation implements the interface of a device driver,
 
 At the bus level, the simulation implements a bus interface, for example `/dev/i2c0`, and emulates the chip behind it: its registers and their behaviour. The target's own driver code for the sensor then runs unchanged. More of the real software is tested, and the simulation must model the chip rather than only its values.
 
-The bus level requires that the bus driver is a resource manager whose `devctl()` commands use flat structures without pointers. The QNX I2C interface has this form: `DCMD_I2C_SEND`, `DCMD_I2C_RECV` and `DCMD_I2C_SENDRECV` carry a small header structure followed by the data bytes. Other buses have to be checked one by one; for CAN, the interface of the QNX 8 drivers has not been examined yet.
+The bus level requires that the bus driver is a resource manager whose `devctl()` commands use flat structures without pointers. The QNX I2C interface has this form: `DCMD_I2C_SEND`, `DCMD_I2C_RECV` and `DCMD_I2C_SENDRECV` carry a small header structure followed by the data bytes.
+
+The QNX 8 SPI framework has the same form. Its resource manager, io-spi, is built into each SPI driver and creates one path per device, such as `/dev/io-spi/spi0/dev0`. Applications configure a device with `DCMD_SPI_SET_CONFIG` and exchange data with `DCMD_SPI_DATA_XCHNG`, whose message is an `spi_xchng_t` header followed by the data. Two properties of SPI matter here. Drivers for SPI chips often make many small transfers, and each one becomes a round trip over the network. The timing of chip select and the gaps between transfers on the target no longer correspond to the real bus, which a simulated chip does not notice but a test of bus timing would. Whether io-spi offers commands that pass physical addresses for DMA has not been checked; such commands could not work across nodes.
+
+Other buses have to be checked one by one; for CAN, the interface of the QNX 8 drivers has not been examined yet.
 
 ## 5. Requirements on a simulated device
 
@@ -87,7 +91,7 @@ qnot has no authentication or encryption. A test bench is a closed network by de
 ## 8. Possible first experiments
 
 1. A simulated GPS receiver: a resource manager on the simulation node that delivers NMEA sentences at a serial device path. The target links its GPS port to it, and an unchanged reader on the target follows a simulated route.
-2. A simulated I2C sensor: a resource manager on the simulation node that implements `/dev/i2c0` and emulates the registers of a temperature or inertial sensor. The target's unchanged sensor code reads it. This would show whether the bus-level cut is practical.
+2. A simulated I2C or SPI sensor: a resource manager on the simulation node that implements `/dev/i2c0` or `/dev/io-spi/spi0/dev0` and emulates the registers of a temperature or inertial sensor. The target's unchanged sensor code reads it. This would show whether the bus-level cut is practical.
 3. A fault-injection proxy in front of a real device, with commands to delay, drop or corrupt replies.
 4. A measurement on physical hardware, for example a Raspberry Pi 4 running QNX 8 as the target and a PC as the simulation node, to establish the delay and its variation on real Ethernet. These figures decide which rates the approach can serve.
 
@@ -97,6 +101,8 @@ qnot has no authentication or encryption. A test bench is a closed network by de
 - [qnot and Qnet: a functional comparison on QNX 8](/articles/qnot-and-qnet-functional-comparison)
 - [Using qnot: files, devices and processes of other QNX 8 nodes](/articles/using-qnot)
 - QNX 8.0 Utilities Reference, `ln`, option `-P` (links in the process manager's namespace).
+- QNX 8.0, SPI Framework Technotes: [qnx.com](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.spi_framework/topic/spi_ch_overview.html)
+- QNX 8.0, Devctl and Ioctl Commands, `DCMD_SPI_DATA_XCHNG`: [qnx.com](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.devctl/topic/spi/dcmd_spi_data_xchng.html)
 - QNX 8.0, Customizing a BSP, I2C framework, `DCMD_I2C_SEND`: [qnx.com](https://qnx.com/developers/docs/8.0/com.qnx.doc.neutrino.custom_bsp/topic/i2c/i2c_framework_DCMD_I2C_SEND.html)
 
 ---
