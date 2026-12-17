@@ -14,7 +14,7 @@ qnot makes the files and devices of other QNX 8 nodes available under `/net/<nod
 
 ![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
 
-The recording shows the consoles of four QEMU nodes. The script [`snowball.sh`](https://github.com/gvergine/qnot/blob/v0.1.1/tests/qnx/snowball.sh) runs on node1 only. It moves the file `/tmp/snowball` from node to node, adds 1 MiB on each, and draws the ball on `/net/<node>/dev/ser1`.
+The recording shows the consoles of four QEMU nodes. The script [`snowball.sh`](https://github.com/gvergine/qnot/blob/master/tests/qnx/snowball.sh) runs on node1 only. It moves the file `/tmp/snowball` from node to node, adds 1 MiB on each, and draws the ball on `/net/<node>/dev/ser1`.
 
 ## What is needed
 
@@ -26,7 +26,7 @@ All nodes of one network must have the same byte order and word size, and the sa
 
 ## Four nodes on one computer
 
-qnot contains a test image and a script that starts nodes in QEMU. The commands in this article need the image of qnot 0.7.0 or later. Its configuration file lets every node do everything on the others, which is suitable only for a laboratory. Build qnot, install it into the source tree, and make the image:
+qnot contains a test image and a script that starts nodes in QEMU. The commands in this article need the image of qnot 0.8.0 or later. Its configuration file lets every node do everything on the others, which is suitable only for a laboratory. Build qnot, install it into the source tree, and make the image:
 
 ```sh
 source ~/qnx800/qnxsdp-env.sh
@@ -224,13 +224,14 @@ The name of a node is verified. Each node has a private key and a certificate wi
 
 ## Adding qnot to an image
 
-An image needs three files from the qnot installation: the daemon, the transport module and `qnot-agent`, which executes the requests of other nodes. It also needs three libraries of the SDP, the configuration file, and the key and certificates of the node. `qnot-on` is needed only on nodes from which programs are started on other nodes:
+An image needs three files from the qnot installation: the daemon, the transport module and `qnot-agent`, which executes the requests of other nodes. It also needs four libraries of the SDP, the configuration file, and the key and certificates of the node. `qnot-on` is needed only on nodes from which programs are started on other nodes:
 
 ```
 [perms=0755] /usr/sbin/qnotd=qnotd
 [perms=0755] /usr/sbin/qnot-agent=qnot-agent
 /lib/dll/qnot-tcp.so=qnot-tcp.so
 libsecpol.so.1
+libslog2.so.1
 libssl.so.3
 libcrypto.so.3
 [perms=0644] /etc/qnot.conf=qnot.conf
@@ -240,7 +241,7 @@ libcrypto.so.3
 [perms=0755] /usr/bin/qnot-on=qnot-on
 ```
 
-`io-sock` must be running, and the network interface must have an IPv4 address and a unique host name before `qnotd` starts, because the host name becomes the node name. Start `qnotd` from the startup script, with its full path, after the network is configured:
+`slogger2` and `io-sock` must be running, and the network interface must have an IPv4 address and a unique host name before `qnotd` starts, because the host name becomes the node name. Start `qnotd` from the startup script, with its full path, after the network is configured:
 
 ```
 /usr/sbin/qnotd -o if=vtnet0 &
@@ -261,7 +262,7 @@ If `ls /net` shows only the node itself:
 3. Check that the network between the nodes passes multicast. Some switches and virtual networks do not.
 4. Check that all nodes run the same version of qnot (`qnotd -V`) with the same module (`-t`), and that the node names differ. Each node needs a unique name, taken from the host name unless `-n` is given.
 5. Look for the word `refused` in the messages of both nodes. A node whose certificate is not accepted does not appear, and the message gives the reason.
-6. Read the other messages of `qnotd`. It reports each node that it finds or loses on its standard error, which is the console in the test image. The option `-v` adds details, such as announcements that could not be sent.
+6. Read the other messages of `qnotd`. It writes them to `slogger2`, and `slog2info -b qnotd` shows them. They report each node that it finds or loses. The test image shows them on the console. The option `-v` adds details, such as announcements that could not be sent.
 
 ## What does not work
 
