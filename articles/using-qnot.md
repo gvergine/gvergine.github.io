@@ -3,7 +3,7 @@ layout: post
 title: "Using qnot: files, devices and processes of other QNX 8 nodes"
 description: "A walk through qnot on four QEMU nodes: setting up the nodes, reading and copying files, using remote devices, losing a node, and adding qnot to an image."
 date: 2026-12-12
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qnot, qnet, qemu, networking]
 keywords: qnot tutorial, qnx 8 /net, qnx remote file access, qnx 8 qnet alternative, qnx qemu network
 ---
@@ -274,4 +274,4 @@ Source: [gvergine/qnot](https://github.com/gvergine/qnot), Apache-2.0. Building 
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

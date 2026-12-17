@@ -3,7 +3,7 @@ layout: post
 title: "Redundant networks for QNX 8 nodes: qnot over SCTP with two links"
 description: "How SCTP multihoming keeps files and devices of other QNX 8 nodes reachable when a network fails, how long the change takes, where this can be useful, and where it is not enough."
 date: 2026-12-16
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qnot, sctp, multihoming, redundancy]
 keywords: qnx 8 redundant network, sctp multihoming qnx, qnx network failover, qnot sctp, qnet redundancy, qnx high availability
 ---
@@ -175,4 +175,4 @@ Before qnot with two links is used in a real system, the change should be measur
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

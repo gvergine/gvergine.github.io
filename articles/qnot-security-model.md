@@ -3,7 +3,7 @@ layout: post
 title: "The security model of qnot: remote access to QNX 8 nodes with local rights"
 description: "How qnot decides what a program on one QNX 8 node may do on another: local users for remote ones, a process per user, certificates for nodes, security policies, and what the model does not protect."
 date: 2026-12-14
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qnot, security, secpol, resource manager]
 keywords: qnx 8 security policy, secpol resource manager, qnot security, qnet security, qnx remote access permissions, qnx privilege separation
 ---
@@ -14,7 +14,7 @@ keywords: qnx 8 security policy, secpol resource manager, qnot security, qnet se
 
 [qnot](https://github.com/gvergine/qnot) gives programs on a QNX 8 node access to the files and devices of other nodes through the path `/net/<node>/`. This raises two questions that a local file system does not have: which node sends a request, and whose rights does the request have?
 
-This article describes the answers of qnot as its repository has them after version 0.7.0; they will be part of 0.8.0. Certificates and TLS answer the first question, and local users the second one. Section 10 lists what is not protected.
+This article describes the answers of qnot 0.8.0. Certificates and TLS answer the first question, and local users the second one. Section 10 lists what is not protected.
 
 Earlier versions worked differently. Up to 0.5.0 a node could not prove its name, and the traffic was not encrypted. In 0.4.0 the daemon ran as root and compared the uid and gid of the program with the owner and the mode of a file itself. It did not know supplementary groups, access control lists or security policies, and each of these would have needed another imitation of a check that the system already has.
 
@@ -149,7 +149,7 @@ These tests show that the listed attempts fail. They do not show that no other a
 
 - **A stolen key.** Who has the key of a node is this node for the others, until they have a list that revokes its certificate. Who has the key of the CA can be every node.
 - **The user in a request is a statement of the client node.** Who controls this node, or speaks the protocol, can send any number. The limit is then what the entry of the node gives to any of its users.
-- **Availability.** Who has access to the network can stop the traffic. Announcements are not protected, so forged ones can keep a node from starting a session for as long as the attack lasts. Up to version 0.7.0 they could also end a session that existed, and nodes lost each other when announcements did not arrive. Since the changes after 0.7.0 a node ignores them in a session in which the other node has proved its name, and encrypted blocks of that node count as signs of life. Computers without a certificate can delay new sessions. A node limits the requests, the memory, the open files and the agents that one client node can occupy. It cannot prevent that a node uses these limits fully, or disturbs the network. [A second network](/articles/qnot-redundant-links) helps when a cable or a switch fails. It does not stop somebody who has access to both networks.
+- **Availability.** Who has access to the network can stop the traffic. Announcements are not protected, so forged ones can keep a node from starting a session for as long as the attack lasts. Up to version 0.7.0 they could also end a session that existed, and nodes lost each other when announcements did not arrive. Since 0.8.0 a node ignores them in a session in which the other node has proved its name, and encrypted blocks of that node count as signs of life. Computers without a certificate can delay new sessions. A node limits the requests, the memory, the open files and the agents that one client node can occupy. It cannot prevent that a node uses these limits fully, or disturbs the network. [A second network](/articles/qnot-redundant-links) helps when a cable or a switch fails. It does not stop somebody who has access to both networks.
 - **`devctl()` on a path that is only readable.** qnot does not know the meaning of a command, so it passes all on. The server of the device decides.
 - **Processes of the same user.** They can influence each other. A local user for qnot should not be used for anything else.
 
@@ -177,4 +177,4 @@ qnot leaves the decision about a request to the system that owns the file. A rem
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

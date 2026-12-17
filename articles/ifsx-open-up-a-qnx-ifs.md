@@ -3,7 +3,7 @@ layout: post
 title: "ifsx: extraction and repacking of QNX IFS images"
 description: "How ifsx reconstructs a buildfile from a QNX IFS image, which information cannot be recovered, and the available interfaces."
 date: 2026-12-10
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, ifs, mkifs, dumpifs]
 keywords: qnx ifs extract, qnx dumpifs, qnx repack ifs, mkifs buildfile from image
 ---
@@ -91,4 +91,4 @@ Source: [gvergine/ifsx](https://github.com/gvergine/ifsx), Apache-2.0.
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

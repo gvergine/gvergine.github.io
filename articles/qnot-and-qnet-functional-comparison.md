@@ -3,7 +3,7 @@ layout: post
 title: "qnot and Qnet: a functional comparison on QNX 8"
 description: "Which functions of Qnet, the native network of QNX 7.1, qnot provides on QNX 8 in user space, which it does not, and why."
 date: 2026-12-12
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qnet, qnot, resource manager, distributed processing]
 keywords: qnx 8 qnet replacement, qnx 8 /net, qnet discontinued, qnx distributed processing, qnx resource manager network
 ---
@@ -25,7 +25,7 @@ keywords: qnx 8 qnet replacement, qnx 8 /net, qnet discontinued, qnx distributed
 
 ## 1. Scope
 
-qnot gives a QNX 8 node access to the files and devices of other QNX 8 nodes through the path `/net/<node>/`, as Qnet did in QNX 7.1 and earlier. It runs in user space as a resource manager and needs no change to most programs. The article describes version 0.7.0. Its use is described in [a separate article](/articles/using-qnot), and all options in the [manual](https://gvergine.github.io/qnot/).
+qnot gives a QNX 8 node access to the files and devices of other QNX 8 nodes through the path `/net/<node>/`, as Qnet did in QNX 7.1 and earlier. It runs in user space as a resource manager and needs no change to most programs. The article describes version 0.8.0. Its use is described in [a separate article](/articles/using-qnot), and all options in the [manual](https://gvergine.github.io/qnot/).
 
 ![A snowball rolls over the serial consoles of four QNX 8 nodes, written by one node through /net](qnot-snowball.gif)
 
@@ -150,4 +150,4 @@ qnot provides the part of Qnet that is reached through `/net`: files, devices, `
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

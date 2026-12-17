@@ -3,7 +3,7 @@ layout: post
 title: "qnot for simulation and hardware in the loop: possible uses"
 description: "How qnot could connect QNX 8 applications to simulated or remote devices by path, without changes to the application binary, and where this approach ends."
 date: 2026-12-12
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qnot, simulation, hardware in the loop, resource manager]
 keywords: qnx hardware in the loop, qnx simulation resource manager, qnx 8 hil, qnot simulation, qnx device simulation
 ---
@@ -12,7 +12,7 @@ keywords: qnx hardware in the loop, qnx simulation resource manager, qnx 8 hil, 
 
 ## 1. Scope
 
-This article describes how [qnot](https://github.com/gvergine/qnot) could be used to connect a QNX 8 application to simulated devices, or to real devices on another node, without changing the application binary. It is a proposal, based on qnot 0.7.0. None of the setups described here has been built or measured yet.
+This article describes how [qnot](https://github.com/gvergine/qnot) could be used to connect a QNX 8 application to simulated devices, or to real devices on another node, without changing the application binary. It is a proposal, based on qnot 0.8.0. None of the setups described here has been built or measured yet.
 
 ## 2. Principle
 
@@ -112,4 +112,4 @@ Each node needs a key and a certificate with its name. A test bench with a close
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

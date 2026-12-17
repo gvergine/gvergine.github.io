@@ -3,7 +3,7 @@ layout: post
 title: "Periscope: tracing file opens on QNX 8 with a preloaded library"
 description: "Design, interception coverage, overhead and limitations of Periscope, a tracer for file open calls of selected processes on QNX 8."
 date: 2026-12-10
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, periscope, tracing, secpol, ld_preload]
 keywords: qnx file open trace, qnx secpol eacces, ld_preload qnx, qnx 8 tracing
 ---
@@ -112,4 +112,4 @@ cmake --install build/qnx-x86_64
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*

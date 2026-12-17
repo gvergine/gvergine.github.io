@@ -3,7 +3,7 @@ layout: post
 title: "fs-9p: a virtio-9p file system for QNX 8 guests on QEMU"
 description: "Purpose, semantics, performance notes and restrictions of fs-9p, a QNX 8 resource manager that mounts a host directory over virtio-9p."
 date: 2026-12-10
-author: Giovanni Vergine
+author: Giovanni Vergine and Claude
 tags: [qnx, qemu, virtio, 9p]
 keywords: qnx virtio-9p, qnx 9p2000.L, qnx qemu shared folder, qnx 8 aarch64 qemu
 ---
@@ -85,4 +85,4 @@ Source: [gvergine/qnx-fs-9p](https://github.com/gvergine/qnx-fs-9p), Apache-2.0,
 
 ---
 
-*Giovanni Vergine is a PM working on automotive embedded systems.*
+*Giovanni Vergine is a PM working on automotive embedded systems. Claude is an AI model made by Anthropic.*
