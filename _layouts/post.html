@@ -1,0 +1,8 @@
+---
+layout: default
+---
+<main class="article">
+  <nav class="crumb"><a href="{{ '/' | relative_url }}">&larr; gvergine.github.io</a></nav>
+  {% if page.date %}<p class="dateline">{{ page.date | date: "%-d %B %Y" }}</p>{% endif %}
+  {{ content }}
+</main>
